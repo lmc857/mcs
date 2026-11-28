@@ -218,6 +218,22 @@ func (s *Store) Touch(ext string, ttl time.Duration) bool {
 	return true
 }
 
+// Binding returns the current contact and the remaining lease in seconds.
+// A missing/expired binding returns ok=false.
+func (s *Store) Binding(ext string) (contact string, ttl int, ok bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	d, exists := s.devices[ext]
+	if !exists || !d.Enabled || d.Contact == "" || d.ExpiresAt.IsZero() {
+		return "", 0, false
+	}
+	remaining := int(time.Until(d.ExpiresAt).Seconds())
+	if remaining <= 0 {
+		return "", 0, false
+	}
+	return d.Contact, remaining, true
+}
+
 // Unregister removes the contact of an extension.
 func (s *Store) Unregister(ext string) bool {
 	s.mu.Lock()

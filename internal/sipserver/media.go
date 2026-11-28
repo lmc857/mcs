@@ -20,6 +20,8 @@ import (
 // relay forwards RTP between the two call legs and taps payloads for recording.
 type relay struct {
 	conn      *net.UDPConn
+	rtcpConn  *net.UDPConn
+	mux       atomic.Bool
 	peer      atomic.Pointer[net.UDPAddr]
 	rtcpPeer  atomic.Pointer[net.UDPAddr]
 	outPT     atomic.Int32
@@ -40,12 +42,24 @@ func newRelay() (*relay, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &relay{conn: conn}
+	rtcpConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	r := &relay{conn: conn, rtcpConn: rtcpConn}
 	r.outPT.Store(-1)
 	return r, nil
 }
 
 func (r *relay) port() int { return r.conn.LocalAddr().(*net.UDPAddr).Port }
+
+func (r *relay) rtcpPort() int {
+	if r.rtcpConn == nil {
+		return 0
+	}
+	return r.rtcpConn.LocalAddr().(*net.UDPAddr).Port
+}
 
 func (r *relay) setPeer(host string, port int) {
 	r.setPeerRTCP(host, port, 0, false)
@@ -55,6 +69,12 @@ func (r *relay) setPeer(host string, port int) {
 // Sending RTCP to the RTP port (or letting an incoming RTCP packet overwrite
 // the RTP peer) causes intermittent loss and visible video corruption.
 func (r *relay) setPeerRTCP(host string, rtpPort, rtcpPort int, mux bool) {
+	r.setPeerRTCPHost(host, "", rtpPort, rtcpPort, mux)
+}
+
+// setPeerRTCPHost is setPeerRTCP with an optional independent RTCP address
+// (a=rtcp can carry its own IN IP4 address, RFC 3605).
+func (r *relay) setPeerRTCPHost(host, rtcpHost string, rtpPort, rtcpPort int, mux bool) {
 	if host == "" || rtpPort <= 0 {
 		return
 	}
@@ -62,11 +82,25 @@ func (r *relay) setPeerRTCP(host string, rtpPort, rtcpPort int, mux bool) {
 	if ip == nil || ip.IsUnspecified() {
 		return
 	}
-	r.peer.Store(&net.UDPAddr{IP: ip, Port: rtpPort})
-	if mux || rtcpPort <= 0 {
-		rtcpPort = rtpPort
+	rtcpIP := ip
+	if rtcpHost != "" {
+		if parsed := net.ParseIP(rtcpHost); parsed != nil && !parsed.IsUnspecified() {
+			rtcpIP = parsed
+		}
 	}
-	r.rtcpPeer.Store(&net.UDPAddr{IP: ip, Port: rtcpPort})
+	r.mux.Store(mux)
+	r.peer.Store(&net.UDPAddr{IP: ip, Port: rtpPort})
+	if mux {
+		rtcpPort = rtpPort
+	} else if rtcpPort <= 0 {
+		// RFC 3550 11: without an explicit a=rtcp, RTCP is sent to RTP+1.
+		if rtpPort < 65535 {
+			rtcpPort = rtpPort + 1
+		} else {
+			rtcpPort = rtpPort
+		}
+	}
+	r.rtcpPeer.Store(&net.UDPAddr{IP: rtcpIP, Port: rtcpPort})
 }
 
 // setOutPT rewrites the RTP payload type on outgoing media. It is used when
@@ -91,6 +125,13 @@ func (r *relay) send(pkt []byte) error {
 	if p == nil {
 		return fmt.Errorf("relay peer not learned")
 	}
+	target := r.conn
+	if isRTCP(pkt) && !r.mux.Load() && r.rtcpConn != nil {
+		target = r.rtcpConn
+	}
+	if target == nil {
+		return fmt.Errorf("relay socket not open")
+	}
 	if r.tx != nil {
 		r.txMu.Lock()
 		var enc []byte
@@ -106,7 +147,7 @@ func (r *relay) send(pkt []byte) error {
 		}
 		pkt = enc
 	}
-	_, err := r.conn.WriteToUDP(pkt, p)
+	_, err := target.WriteToUDP(pkt, p)
 	if err == nil {
 		if isRTCP(pkt) {
 			r.txRTCP.Add(1)
@@ -118,49 +159,90 @@ func (r *relay) send(pkt []byte) error {
 }
 
 // transcodeRTP converts G.711 A-law/u-law between legs and normalizes the
-// payload type. Other codecs pass through untouched.
+// payload type. Non-G.711 payloads (telephone-event, comfort noise, unknown
+// codecs) are passed through untouched; the RTP header, CSRC list and header
+// extension are preserved.
 func transcodeRTP(pkt []byte, from, to string) []byte {
 	if len(pkt) < 12 {
 		return pkt
 	}
-	from = strings.ToUpper(from)
-	to = strings.ToUpper(to)
-	if from == to && from != "PCMU" && from != "PCMA" {
+	pt := pkt[1] & 0x7f
+	if pt == 101 || pt == 13 {
+		// RFC 4733 telephone-event and RFC 3389 comfort noise are not audio
+		// samples. Never run them through a G.711 codec.
 		return pkt
 	}
-	payload := pkt[12:]
-	out := make([]byte, 12+len(payload))
-	copy(out[:12], pkt[:12])
+	from = strings.ToUpper(from)
+	to = strings.ToUpper(to)
+	if !((from == "PCMU" || from == "PCMA") && (to == "PCMU" || to == "PCMA")) {
+		return pkt
+	}
+	offset := rtpPayloadOffset(pkt)
+	if offset < 0 {
+		return pkt
+	}
+	payload := pkt[offset:]
+	out := make([]byte, len(pkt))
+	copy(out, pkt)
 	switch {
 	case to == "PCMU" && from == "PCMA":
 		samples := make([]int16, len(payload))
 		for i, b := range payload {
 			samples[i] = decodeALaw(b)
 		}
-		copy(out[12:], encodeULaw(samples))
+		copy(out[offset:], encodeULaw(samples))
 	case to == "PCMA" && from == "PCMU":
 		samples := make([]int16, len(payload))
 		for i, b := range payload {
 			samples[i] = decodeULaw(b)
 		}
-		copy(out[12:], encodeALaw(samples))
-	default:
-		copy(out[12:], payload)
+		copy(out[offset:], encodeALaw(samples))
 	}
 	if to == "PCMU" {
 		out[1] = (out[1] & 0x80) | 0
-	} else if to == "PCMA" {
+	} else {
 		out[1] = (out[1] & 0x80) | 8
 	}
 	return out
 }
 
+func rtpPayloadOffset(pkt []byte) int {
+	if len(pkt) < 12 {
+		return -1
+	}
+	off := 12 + 4*int(pkt[0]&0x0f)
+	if off > len(pkt) {
+		return -1
+	}
+	if pkt[0]&0x10 != 0 { // header extension
+		if len(pkt) < off+4 {
+			return -1
+		}
+		extLen := int(binary.BigEndian.Uint16(pkt[off+2 : off+4]))
+		off += 4 + 4*extLen
+	}
+	if off > len(pkt) {
+		return -1
+	}
+	return off
+}
+
 func isRTCP(pkt []byte) bool {
-	return len(pkt) >= 2 && pkt[1] >= 192 && pkt[1] <= 223
+	if len(pkt) < 8 || pkt[0]>>6 != 2 {
+		return false
+	}
+	return pkt[1] >= 192 && pkt[1] <= 223
 }
 
 func (r *relay) close() {
-	r.once.Do(func() { _ = r.conn.Close() })
+	r.once.Do(func() {
+		if r.conn != nil {
+			_ = r.conn.Close()
+		}
+		if r.rtcpConn != nil {
+			_ = r.rtcpConn.Close()
+		}
+	})
 }
 
 func (r *relay) start(dst *relay, onPayload func([]byte, uint8)) {
@@ -168,6 +250,9 @@ func (r *relay) start(dst *relay, onPayload func([]byte, uint8)) {
 }
 
 func (r *relay) startWithTap(dst *relay, onPayload func([]byte, uint8), onPacket func([]byte)) {
+	if r.rtcpConn != nil {
+		go r.readRTCP(dst)
+	}
 	go func() {
 		buf := make([]byte, 65535)
 		for {
@@ -235,6 +320,30 @@ func (r *relay) startWithTap(dst *relay, onPayload func([]byte, uint8), onPacket
 			}
 		}
 	}()
+}
+
+func (r *relay) readRTCP(dst *relay) {
+	buf := make([]byte, 2048)
+	for {
+		n, addr, err := r.rtcpConn.ReadFromUDP(buf)
+		if err != nil {
+			return
+		}
+		pkt := append([]byte(nil), buf[:n]...)
+		if !isRTCP(pkt) {
+			continue
+		}
+		r.rtcpPeer.Store(addr)
+		if r.rx != nil {
+			dec, err := r.rx.DecryptRTCP(nil, pkt, nil)
+			if err != nil {
+				continue
+			}
+			pkt = dec
+		}
+		r.rxRTCP.Add(1)
+		_ = dst.send(pkt)
+	}
 }
 
 func rtpPayload(pkt []byte) ([]byte, uint8, bool) {

@@ -1,0 +1,23 @@
+--- a/sip/transaction_layer.go
++++ b/sip/transaction_layer.go
+@@ -172,7 +172,19 @@
+ 			// The CANCEL client transaction retransmits until it receives
+ 			// a response; sending 200 OK before the 487 ensures the UAC
+ 			// stops retransmitting immediately.
+-			if err := tx.conn.WriteMsg(NewResponseFromRequest(req, StatusOK, "OK", nil)); err != nil {
++			res := NewResponseFromRequest(req, StatusOK, "OK", nil)
++			// RFC 3261 8.2.6.2: responses to a request must use the same
++			// To-tag. The 200 for CANCEL is built from the CANCEL request,
++			// whose To-tag is normally absent; copy the matched INVITE
++			// transaction's tag when it has one.
++			if originTo := tx.origin.To(); originTo != nil {
++				if tag, ok := originTo.Params.Get("tag"); ok {
++					if to := res.To(); to != nil {
++						to.Params.Add("tag", tag)
++					}
++				}
++			}
++			if err := tx.conn.WriteMsg(res); err != nil {
+ 				return fmt.Errorf("Failed to respond 200 for CANCEL: %w", err)
+ 			}
+ 

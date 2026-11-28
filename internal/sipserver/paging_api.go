@@ -25,6 +25,6 @@ func (s *Server) PagingStop(id string) error {
 	if p == nil {
 		return fmt.Errorf("寻呼不存在或已结束")
 	}
-	p.stop()
+	p.stopWithBye()
 	return nil
 }

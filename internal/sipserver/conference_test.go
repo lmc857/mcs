@@ -339,3 +339,38 @@ func (r *conferenceRoom) muteNative(p *conferenceParticipant) {
 	p.muted = true
 	p.mu.Unlock()
 }
+
+func TestConferenceSDPUsesOfferedPT(t *testing.T) {
+	// Dynamic PCMU PT: the answer must reuse 96, not introduce static PT 0.
+	sdp := conferenceSDP("127.0.0.1", 40000, 40001, "PCMU", 96, "sendonly", 0, 0, 0, true, "inactive")
+	info := parseSDP(sdp)
+	if info.AudioPort != 40000 || info.AudioRTCPPort != 40001 {
+		t.Fatalf("audio/rtcp port = %d/%d", info.AudioPort, info.AudioRTCPPort)
+	}
+	found := false
+	for _, pt := range info.AudioPayloads {
+		if pt == 96 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("answer did not keep offered PT 96:\n%s", sdp)
+	}
+	if !strings.Contains(string(sdp), "m=video 0 RTP/AVP 96") {
+		t.Fatalf("rejected video m-line missing:\n%s", sdp)
+	}
+	if !strings.Contains(string(sdp), "a=recvonly") {
+		t.Fatalf("sendonly offer did not get recvonly answer:\n%s", sdp)
+	}
+}
+
+func TestConferenceCodecKeepsDynamicPT(t *testing.T) {
+	info := parseSDP([]byte("v=0\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 4000 RTP/AVP 96\r\na=rtpmap:96 PCMA/8000\r\na=sendonly\r\n"))
+	codec, pt, ok := conferenceCodec(info)
+	if !ok || codec != "PCMA" || pt != 96 {
+		t.Fatalf("conferenceCodec = %s/%d ok=%v, want PCMA/96", codec, pt, ok)
+	}
+	if answerDirection(info.AudioDirection) != "recvonly" {
+		t.Fatalf("answer direction = %q", answerDirection(info.AudioDirection))
+	}
+}

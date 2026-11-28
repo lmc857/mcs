@@ -173,6 +173,9 @@ type broadcastSession struct {
 
 	mu         sync.Mutex
 	state      string
+	finished   bool
+	readyOnce  sync.Once
+	readyCh    chan struct{}
 	errText    string
 	startedAt  time.Time
 	finishedAt time.Time
@@ -224,6 +227,16 @@ func (b *broadcastSession) stopped() bool {
 	}
 }
 
+func (b *broadcastSession) signalReady() {
+	b.readyOnce.Do(func() { close(b.readyCh) })
+}
+
+func (b *broadcastSession) isFinished() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.finished
+}
+
 func (b *broadcastSession) stop(reason string) {
 	b.stopOnce.Do(func() {
 		b.mu.Lock()
@@ -248,6 +261,7 @@ func (b *broadcastSession) run() {
 		timeout = 5 * time.Second
 	}
 	inviteCtx, inviteCancel := context.WithTimeout(b.ctx, timeout)
+	defer inviteCancel()
 	sem := make(chan struct{}, max)
 	var wg sync.WaitGroup
 	for _, ep := range b.endpoints {
@@ -259,9 +273,15 @@ func (b *broadcastSession) run() {
 			b.invite(inviteCtx, ep)
 		}(ep)
 	}
-	wg.Wait()
-	inviteCancel()
-
+	// Start media as soon as the first terminal answers; remaining invites keep
+	// running in the background and join the same session if they answer before
+	// it ends. Waiting for every invite here lets one unreachable terminal delay
+	// the whole broadcast by sipgo's Timer B (~32s).
+	select {
+	case <-b.readyCh:
+	case <-inviteCtx.Done():
+	case <-b.stopCh:
+	}
 	if b.stopped() {
 		b.finish(b.currentState())
 		return
@@ -312,20 +332,20 @@ func (b *broadcastSession) invite(parent context.Context, ep *broadcastEndpoint)
 	}
 	sdp := b.buildSDP()
 	req := sip.NewRequest(sip.INVITE, uri)
-	req.AppendHeader(sip.NewHeader("From", fmt.Sprintf("<sip:broadcast@%s>;tag=%d", server.domain, time.Now().UnixNano())))
-	req.AppendHeader(sip.NewHeader("To", fmt.Sprintf("<sip:%s@%s>", ep.target.Ext, server.domain)))
+	req.AppendHeader(sip.NewHeader("From", fmt.Sprintf("<sip:broadcast@%s>;tag=%d", safeSIPValue(server.domain), time.Now().UnixNano())))
+	req.AppendHeader(sip.NewHeader("To", fmt.Sprintf("<sip:%s@%s>", safeSIPValue(ep.target.Ext), safeSIPValue(server.domain))))
 	req.AppendHeader(sip.NewHeader("Call-ID", ep.callID))
 	req.AppendHeader(sip.NewHeader("CSeq", "1 INVITE"))
 	req.AppendHeader(sip.NewHeader("Max-Forwards", "69"))
 	req.AppendHeader(server.contactForTransport(transportForView(ep.target, uri)))
 	req.AppendHeader(sip.NewHeader("User-Agent", serverName))
-	req.AppendHeader(sip.NewHeader("Alert-Info", server.broadcastCfg.AutoAnswer))
+	req.AppendHeader(sip.NewHeader("Alert-Info", safeSIPValue(server.broadcastCfg.AutoAnswer)))
 	req.AppendHeader(sip.NewHeader("X-MCS-Event", "broadcast"))
-	req.AppendHeader(sip.NewHeader("X-MCS-Zone", b.zone.id))
-	req.AppendHeader(sip.NewHeader("X-MCS-Broadcast-ID", b.id))
+	req.AppendHeader(sip.NewHeader("X-MCS-Zone", safeSIPValue(b.zone.id)))
+	req.AppendHeader(sip.NewHeader("X-MCS-Broadcast-ID", safeSIPValue(b.id)))
 	req.AppendHeader(sip.NewHeader("X-MCS-Priority", strconv.Itoa(b.priority)))
-	req.AppendHeader(sip.NewHeader("X-MCS-Codec", b.codec))
-	req.AppendHeader(sip.NewHeader("X-MCS-Source", b.source))
+	req.AppendHeader(sip.NewHeader("X-MCS-Codec", safeSIPValue(b.codec)))
+	req.AppendHeader(sip.NewHeader("X-MCS-Source", safeSIPValue(b.source)))
 	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 	req.SetBody(sdp)
 	dcs, err := server.dua.WriteInvite(ctx, req)
@@ -342,29 +362,56 @@ func (b *broadcastSession) invite(parent context.Context, ep *broadcastEndpoint)
 		b.setEndpointErr(ep, err.Error())
 		return
 	}
-
-	info := parseSDP(dcs.InviteResponse.Body())
-	if b.codec == "opus" {
-		if !strings.EqualFold(info.Codec, "OPUS") {
-			b.setEndpointErr(ep, "terminal did not answer with Opus")
-			return
-		}
-	} else if info.PayloadType != 0 && !strings.EqualFold(info.Codec, "PCMU") {
-		b.setEndpointErr(ep, "terminal did not answer with PCMU")
-		return
-	}
-	addr := endpointAddr(ep.target, info)
-	if addr == nil {
-		b.setEndpointErr(ep, "no audio address in answer")
+	// The dialog is confirmed at this point. Register it immediately so a
+	// terminal BYE can find it, and ensure every later validation failure
+	// terminates the dialog with BYE instead of leaving it ringing.
+	if b.isFinished() {
+		byeCtx, byeCancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_ = dcs.Bye(byeCtx)
+		byeCancel()
 		return
 	}
 	b.mu.Lock()
 	ep.dcs = dcs
+	b.mu.Unlock()
+	server.bc.registerCallID(ep.callID, ep)
+	fail := func(msg string) {
+		b.setEndpointErr(ep, msg)
+		byeCtx, byeCancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_ = dcs.Bye(byeCtx)
+		byeCancel()
+		b.mu.Lock()
+		ep.dcs = nil
+		b.mu.Unlock()
+		server.bc.unregisterCallID(ep.callID)
+	}
+
+	info := parseSDP(dcs.InviteResponse.Body())
+	if b.codec == "opus" {
+		if !strings.EqualFold(info.Codec, "OPUS") {
+			fail("terminal did not answer with Opus")
+			return
+		}
+	} else if info.PayloadType != 0 && !strings.EqualFold(info.Codec, "PCMU") {
+		fail("terminal did not answer with PCMU")
+		return
+	}
+	addr := endpointAddr(ep.target, info)
+	if addr == nil {
+		fail("no audio address in answer")
+		return
+	}
+	b.mu.Lock()
+	if b.finished {
+		b.mu.Unlock()
+		fail("broadcast already finished")
+		return
+	}
 	ep.addr = addr
 	ep.active = true
 	b.delivered++
 	b.mu.Unlock()
-	server.bc.registerCallID(ep.callID, ep)
+	b.signalReady()
 }
 
 func (b *broadcastSession) setEndpointErr(ep *broadcastEndpoint, msg string) {
@@ -489,6 +536,7 @@ func (b *broadcastSession) sendPacket(pkt []byte) {
 func (b *broadcastSession) finish(reason string) {
 	b.finishOnce.Do(func() {
 		b.mu.Lock()
+		b.finished = true
 		if b.state != "preempted" && b.state != "stopped" {
 			b.state = reason
 		}
@@ -506,7 +554,7 @@ func (b *broadcastSession) finish(reason string) {
 		b.finishedAt = time.Now()
 		eps := make([]*broadcastEndpoint, 0, len(b.endpoints))
 		for _, ep := range b.endpoints {
-			if ep.active {
+			if ep.active || ep.dcs != nil {
 				eps = append(eps, ep)
 			}
 		}
@@ -651,6 +699,9 @@ type BroadcastRequest struct {
 
 // StartBroadcast starts a TTS or media-file broadcast session.
 func (s *Server) StartBroadcast(ctx context.Context, req BroadcastRequest) (BroadcastView, error) {
+	if s.srtpMode == "required" {
+		return BroadcastView{}, fmt.Errorf("broadcast media SRTP is not implemented")
+	}
 	zoneID, text, voice, priority := req.ZoneID, strings.TrimSpace(req.Text), req.Voice, req.Priority
 	z, ok := s.findZone(zoneID)
 	if !ok {
@@ -767,6 +818,7 @@ func (s *Server) StartBroadcast(ctx context.Context, req BroadcastRequest) (Broa
 		server:    s,
 		state:     "starting",
 		startedAt: time.Now(),
+		readyCh:   make(chan struct{}),
 	}
 	for _, ep := range sess.endpoints {
 		ep.sess = sess
@@ -786,6 +838,9 @@ func (s *Server) StartBroadcast(ctx context.Context, req BroadcastRequest) (Broa
 
 // StartLiveBroadcast starts a broadcast fed by a live RTP source.
 func (s *Server) StartLiveBroadcast(zoneID string, priority int) (*broadcastSession, error) {
+	if s.srtpMode == "required" {
+		return nil, fmt.Errorf("broadcast media SRTP is not implemented")
+	}
 	z, ok := s.findZone(zoneID)
 	if !ok {
 		return nil, fmt.Errorf("zone %q not found", zoneID)
@@ -832,6 +887,7 @@ func (s *Server) StartLiveBroadcast(zoneID string, priority int) (*broadcastSess
 		server:    s,
 		state:     "starting",
 		startedAt: time.Now(),
+		readyCh:   make(chan struct{}),
 	}
 	for _, ep := range endpoints {
 		ep.sess = sess

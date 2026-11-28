@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,7 +22,31 @@ import (
 	"mcs/internal/tts"
 )
 
-const serverName = "MCS/0.1"
+const allowedMethods = "INVITE, ACK, CANCEL, BYE, REGISTER, OPTIONS, INFO"
+
+// serverName is set from the build version before the SIP stack starts.
+// The default is deliberately version-less; cmd/mcs calls SetVersion.
+var serverName = "MCS/dev"
+
+// SetVersion sets the Server/User-Agent token, e.g. "0.16.3".
+func SetVersion(version string) {
+	version = strings.TrimSpace(version)
+	if version == "" {
+		version = "dev"
+	}
+	serverName = "MCS/" + safeSIPValue(version)
+}
+
+// safeSIPValue removes characters that would terminate a SIP header line.
+// Configuration values are validated at the edge too; this is defense in depth.
+func safeSIPValue(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\r' || r == '\n' || r == 0 {
+			return -1
+		}
+		return r
+	}, s)
+}
 
 // Server owns the SIP stack: registration plus the M0 B2BUA call engine.
 type Server struct {
@@ -121,10 +146,11 @@ func New(st *store.Store, auth *Authenticator, cdr *store.CDRStore, alarms *stor
 			Scheme: "sip", User: "mcs", Host: advHost, Port: advPort,
 		}},
 	}
+	advHost = safeSIPValue(advHost)
 	pagingCfg := opts.Paging
 	s := &Server{
 		ua: ua, srv: srv, client: client, dua: dua, store: st, auth: auth,
-		log: log, domain: opts.Domain, advertise: opts.Advertise, advertiseHost: advHost, advertisePort: strconv.Itoa(advPort),
+		log: log, domain: safeSIPValue(opts.Domain), advertise: opts.Advertise, advertiseHost: advHost, advertisePort: strconv.Itoa(advPort),
 		sipUDPPort: portOf(opts.SIPUDP), sipTCPPort: portOf(opts.SIPTCP), sipTLSPort: portOf(opts.SIPTLS),
 		dataDir: opts.DataDir, cdr: cdr, alarms: alarms, alarmCfg: opts.Alarm,
 		registrationCfg: opts.Registration,
@@ -235,6 +261,9 @@ func (s *Server) Close() error {
 }
 
 func (s *Server) onRegister(req *sip.Request, tx sip.ServerTransaction) {
+	if s.rejectUnsupportedRequire(req, tx) {
+		return
+	}
 	ext := aor(req)
 	if ext == "" {
 		s.respond(req, tx, 400, "Bad Request")
@@ -243,7 +272,7 @@ func (s *Server) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 	authHeader := req.GetHeader("Authorization")
 	s.log.Info("register attempt", "ext", ext, "source", req.Source(), "authorized", authHeader != nil)
 	if authHeader == nil {
-		s.challenge(req, tx)
+		s.challenge(req, tx, false)
 		return
 	}
 	password, ok := s.store.Password(ext)
@@ -252,21 +281,52 @@ func (s *Server) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 		s.respond(req, tx, 403, "Forbidden")
 		return
 	}
-	if !s.auth.Verify(authHeader.Value(), req.Method.String(), req.Recipient.String(), ext, password) {
+	authorized, stale := s.auth.Verify(authHeader.Value(), req.Method.String(), req.Recipient.String(), ext, password)
+	if !authorized {
 		ap := ParseAuthorization(authHeader.Value())
 		s.log.Warn("register auth failed",
-			"ext", ext, "source", req.Source(),
+			"ext", ext, "source", req.Source(), "stale_nonce", stale,
 			"auth_user", ap["username"], "auth_realm", ap["realm"],
 			"auth_uri", ap["uri"], "request_uri", req.Recipient.String(),
 			"auth_algorithm", ap["algorithm"], "auth_qop", ap["qop"], "expected_realm", s.auth.Realm)
-		s.challenge(req, tx)
+		s.challenge(req, tx, stale)
 		return
 	}
 
-	ttl, hasContact := registrationTTL(req)
+	contactHeader := req.GetHeader("Contact")
+	if contactHeader == nil {
+		// RFC 3261 10.2.3: a REGISTER without Contact queries the current
+		// bindings, and the 200 OK must enumerate them.
+		s.respondRegisterBindings(req, tx, ext)
+		return
+	}
+	wildcard := strings.TrimSpace(contactHeader.Value()) == "*"
+	if ch, ok := contactHeader.(*sip.ContactHeader); ok {
+		wildcard = ch.Address.Wildcard
+	}
+	if wildcard {
+		// RFC 3261 10.2.2: Contact:* is only valid with Expires: 0 and must
+		// not be combined with other Contact values.
+		if len(req.GetHeaders("Contact")) != 1 || !wildcardUnregisterAllowed(req) {
+			s.respond(req, tx, 400, "Bad Request")
+			return
+		}
+		s.store.Unregister(ext)
+		s.resetHeartbeat(ext)
+		s.log.Info("unregistered all bindings", "ext", ext, "source", req.Source())
+		s.emit("device.unregistered", map[string]any{"ext": ext, "source": req.Source()})
+		_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
+		return
+	}
+
+	ttl, hasContact, specified, err := registrationTTL(req)
+	if err != nil {
+		s.log.Warn("register invalid expires", "ext", ext, "source", req.Source(), "error", err)
+		s.respond(req, tx, 400, "Bad Request")
+		return
+	}
 	if !hasContact {
-		// REGISTER query: answer with current bindings (M0: simple 200).
-		s.respond(req, tx, 200, "OK")
+		s.respondRegisterBindings(req, tx, ext)
 		return
 	}
 	maxTTL := s.registrationCfg.MaxExpiresS
@@ -277,23 +337,18 @@ func (s *Server) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 	if defaultTTL <= 0 {
 		defaultTTL = maxTTL
 	}
-	if ttl == 0 && req.GetHeader("Expires") == nil && !contactHasExpires(req) {
+	if !specified {
 		ttl = defaultTTL
 	}
 	if ttl > maxTTL {
 		ttl = maxTTL
-	}
-	if ttl < 0 {
-		ttl = 0
 	}
 	if ttl <= 0 {
 		s.store.Unregister(ext)
 		s.resetHeartbeat(ext)
 		s.log.Info("unregistered", "ext", ext, "source", req.Source())
 		s.emit("device.unregistered", map[string]any{"ext": ext, "source": req.Source()})
-		res := sip.NewResponseFromRequest(req, 200, "OK", nil)
-		res.AppendHeader(sip.NewHeader("Expires", "0"))
-		_ = tx.Respond(res)
+		_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
 		return
 	}
 
@@ -303,14 +358,23 @@ func (s *Server) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 			_, online := s.store.Count()
 			if online >= s.license.MaxPhones() {
 				s.log.Warn("register license limit", "ext", ext, "online", online, "max_phones", s.license.MaxPhones())
-				s.respond(req, tx, 403, "Forbidden")
+				res := sip.NewResponseFromRequest(req, 503, "Service Unavailable", nil)
+				res.AppendHeader(sip.NewHeader("Retry-After", "30"))
+				res.AppendHeader(sip.NewHeader("Server", serverName))
+				_ = tx.Respond(res)
 				return
 			}
 		}
 	}
-	contact := ""
-	if ch := req.GetHeader("Contact"); ch != nil {
-		contact = ch.Value()
+	contact := contactHeader.Value()
+	if contacts := req.GetHeaders("Contact"); len(contacts) > 1 {
+		s.log.Warn("multiple contacts unsupported, only the first binding is stored", "ext", ext, "contacts", len(contacts))
+	}
+	respContact, err := contactHeaderWithExpires(contact, ttl)
+	if err != nil {
+		s.log.Warn("register invalid contact", "ext", ext, "contact", contact, "error", err)
+		s.respond(req, tx, 400, "Bad Request")
+		return
 	}
 	src := req.Source()
 	ua := headerValue(req, "User-Agent")
@@ -326,31 +390,93 @@ func (s *Server) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 		"ext": ext, "contact": contact, "source": src, "model": model, "firmware": firmware,
 	})
 
+	// RFC 3261 10.3 step 8: the 200 OK must carry the binding with the
+	// expiration selected by the registrar, not the value requested by the UA.
 	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
-	if contact != "" {
-		res.AppendHeader(sip.NewHeader("Contact", contact))
+	res.AppendHeader(respContact)
+	_ = tx.Respond(res)
+}
+
+// respondRegisterBindings answers a REGISTER query with all current bindings.
+func (s *Server) respondRegisterBindings(req *sip.Request, tx sip.ServerTransaction, ext string) {
+	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
+	if contact, ttl, ok := s.store.Binding(ext); ok {
+		if ch, err := contactHeaderWithExpires(contact, ttl); err == nil {
+			res.AppendHeader(ch)
+		} else {
+			s.log.Warn("register binding response failed", "ext", ext, "contact", contact, "error", err)
+		}
 	}
-	res.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(ttl)))
 	_ = tx.Respond(res)
 }
 
 func (s *Server) onOptions(req *sip.Request, tx sip.ServerTransaction) {
+	if s.rejectUnsupportedRequire(req, tx) {
+		return
+	}
 	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
-	res.AppendHeader(sip.NewHeader("Allow", "INVITE, ACK, CANCEL, BYE, REGISTER, OPTIONS, INFO"))
+	res.AppendHeader(sip.NewHeader("Allow", s.allowHeader()))
+	res.AppendHeader(sip.NewHeader("Accept", "application/sdp"))
+	res.AppendHeader(sip.NewHeader("Accept-Encoding", "identity"))
+	res.AppendHeader(sip.NewHeader("Accept-Language", "en"))
+	res.AppendHeader(sip.NewHeader("Supported", ""))
 	res.AppendHeader(sip.NewHeader("Server", serverName))
 	_ = tx.Respond(res)
 }
 
 func (s *Server) onNoRoute(req *sip.Request, tx sip.ServerTransaction) {
 	s.log.Info("unsupported method", "method", req.Method.String(), "source", req.Source())
-	_ = tx.Respond(sip.NewResponseFromRequest(req, 405, "Method Not Allowed", nil))
-}
-
-func (s *Server) challenge(req *sip.Request, tx sip.ServerTransaction) {
-	res := sip.NewResponseFromRequest(req, 401, "Unauthorized", nil)
-	res.AppendHeader(sip.NewHeader("WWW-Authenticate", s.auth.Challenge()))
+	res := sip.NewResponseFromRequest(req, 405, "Method Not Allowed", nil)
+	res.AppendHeader(sip.NewHeader("Allow", s.allowHeader()))
 	res.AppendHeader(sip.NewHeader("Server", serverName))
 	_ = tx.Respond(res)
+}
+
+func (s *Server) challenge(req *sip.Request, tx sip.ServerTransaction, stale bool) {
+	res := sip.NewResponseFromRequest(req, 401, "Unauthorized", nil)
+	res.AppendHeader(sip.NewHeader("WWW-Authenticate", s.auth.Challenge(stale)))
+	res.AppendHeader(sip.NewHeader("Server", serverName))
+	_ = tx.Respond(res)
+}
+
+// allowHeader derives Allow from the methods actually registered with sipgo.
+func (s *Server) allowHeader() string {
+	methods := s.srv.RegisteredMethods()
+	if len(methods) == 0 {
+		return allowedMethods
+	}
+	sort.Strings(methods)
+	return strings.Join(methods, ", ")
+}
+
+// rejectUnsupportedRequire implements RFC 3261 8.2.2.3 for the extensions
+// this server does not implement. It returns true when it has responded 420.
+func (s *Server) rejectUnsupportedRequire(req *sip.Request, tx sip.ServerTransaction) bool {
+	var unsupported []string
+	for _, h := range req.GetHeaders("Require") {
+		for _, tag := range strings.Split(h.Value(), ",") {
+			tag = strings.TrimSpace(tag)
+			if tag != "" {
+				unsupported = append(unsupported, tag)
+			}
+		}
+	}
+	if len(unsupported) == 0 {
+		return false
+	}
+	res := sip.NewResponseFromRequest(req, 420, "Bad Extension", nil)
+	res.AppendHeader(sip.NewHeader("Unsupported", strings.Join(unsupported, ", ")))
+	res.AppendHeader(sip.NewHeader("Server", serverName))
+	_ = tx.Respond(res)
+	return true
+}
+
+func isSDPContentType(req *sip.Request) bool {
+	h := req.GetHeader("Content-Type")
+	if h == nil {
+		return true // be lenient with older devices that omit Content-Type
+	}
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(h.Value())), "application/sdp")
 }
 
 func (s *Server) respond(req *sip.Request, tx sip.ServerTransaction, code int, reason string) {
@@ -370,36 +496,71 @@ func aor(req *sip.Request) string {
 	return ""
 }
 
-// registrationTTL extracts expires from the Expires header or Contact; hasContact
-// reports whether a Contact header is present at all.
-func registrationTTL(req *sip.Request) (ttl int, hasContact bool) {
+// registrationTTL extracts the requested expiration interval. RFC 3261
+// section 10.3 step 7 gives the Contact "expires" parameter precedence over
+// the Expires header field. specified is false when the UA did not request a
+// value and the registrar should use its local default.
+func registrationTTL(req *sip.Request) (ttl int, hasContact, specified bool, err error) {
 	contact := req.GetHeader("Contact")
 	if contact == nil {
-		return 0, false
+		return 0, false, false, nil
 	}
 	hasContact = true
-	if exp := req.GetHeader("Expires"); exp != nil {
-		if v, err := strconv.Atoi(strings.TrimSpace(exp.Value())); err == nil {
-			return v, true
-		}
-	}
 	if ch, ok := contact.(*sip.ContactHeader); ok {
-		if v, ok := ch.Params.Get("expires"); ok {
-			if n, err := strconv.Atoi(v); err == nil {
-				return n, true
+		if v, ok := paramValueCI(ch.Params, "expires"); ok {
+			n, parseErr := strconv.Atoi(strings.TrimSpace(v))
+			if parseErr != nil || n < 0 {
+				return 0, true, false, fmt.Errorf("invalid Contact expires %q", v)
 			}
+			return n, true, true, nil
 		}
 	}
-	return 0, true
+	if exp := req.GetHeader("Expires"); exp != nil {
+		raw := strings.TrimSpace(exp.Value())
+		n, parseErr := strconv.Atoi(raw)
+		if parseErr != nil || n < 0 {
+			return 0, true, false, fmt.Errorf("invalid Expires %q", raw)
+		}
+		return n, true, true, nil
+	}
+	return 0, true, false, nil
 }
 
-func contactHasExpires(req *sip.Request) bool {
-	ch, ok := req.GetHeader("Contact").(*sip.ContactHeader)
-	if !ok {
-		return false
+func paramValueCI(params sip.HeaderParams, key string) (string, bool) {
+	for _, kv := range params {
+		if strings.EqualFold(kv.K, key) {
+			return kv.V, true
+		}
 	}
-	_, ok = ch.Params.Get("expires")
-	return ok
+	return "", false
+}
+
+func setParamCI(params *sip.HeaderParams, key, value string) {
+	filtered := (*params)[:0]
+	for _, kv := range *params {
+		if !strings.EqualFold(kv.K, key) {
+			filtered = append(filtered, kv)
+		}
+	}
+	*params = append(filtered, sip.HeaderKV{K: key, V: value})
+}
+
+func wildcardUnregisterAllowed(req *sip.Request) bool {
+	exp := req.GetHeader("Expires")
+	return exp != nil && strings.TrimSpace(exp.Value()) == "0"
+}
+
+// contactHeaderWithExpires builds a response Contact with the expiration
+// selected by the registrar, preserving other Contact parameters.
+func contactHeaderWithExpires(contact string, ttl int) (*sip.ContactHeader, error) {
+	var uri sip.Uri
+	var params sip.HeaderParams
+	display, err := sip.ParseAddressValue(contact, &uri, &params)
+	if err != nil {
+		return nil, err
+	}
+	setParamCI(&params, "expires", strconv.Itoa(ttl))
+	return &sip.ContactHeader{DisplayName: display, Address: uri, Params: params}, nil
 }
 
 func headerValue(req *sip.Request, name string) string {

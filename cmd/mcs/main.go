@@ -249,6 +249,7 @@ func runServer(parent context.Context, configPath, logPath string, serviceMode b
 	cdr := store.NewCDRStoreDB(2000, db)
 	alarms := store.NewAlarmStoreDB(1000, db)
 	auth := sipserver.NewAuthenticator(cfg.Auth.Realm, secret)
+	sipserver.SetVersion(version)
 	sipSrv, err := sipserver.New(st, auth, cdr, alarms, sipserver.Options{
 		Domain: cfg.Server.Domain, Advertise: cfg.Server.Advertise,
 		SIPUDP: cfg.Server.SIPUDP, SIPTCP: cfg.Server.SIPTCP, SIPTLS: cfg.Server.SIPTLS,

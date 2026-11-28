@@ -20,11 +20,14 @@ type pagingSession struct {
 	zoneID     string
 	dss        *sipgo.DialogServerSession
 	conn       *net.UDPConn
+	rtcpConn   *net.UDPConn
 	bc         *broadcastSession
 	srcIP      net.IP
 	source     string
 	sourceName string
 	kind       string
+	codec      string
+	pt         uint8
 	webPC      *webrtc.PeerConnection
 	startedAt  time.Time
 	byeCh      chan struct{}
@@ -49,7 +52,21 @@ func (s *Server) handlePagingInvite(req *sip.Request, tx sip.ServerTransaction, 
 		return
 	}
 	offer := parseSDP(body)
-	if !offer.HasAudio {
+	if !offer.HasAudio || offer.AudioPort == 0 {
+		s.respond(req, tx, 488, "Not Acceptable Here")
+		return
+	}
+	if offer.HasIPv6 || offer.BadPayloadType || offer.AudioLines > 1 {
+		s.respond(req, tx, 488, "Multiple or IPv6 Media Not Supported")
+		return
+	}
+	if s.srtpMode == "required" || offer.AudioSecure {
+		// Paging is a plain RTP unicast/multicast stream.
+		s.respond(req, tx, 488, "SRTP Not Supported Here")
+		return
+	}
+	codec, pt, ok := pagingCodec(offer)
+	if !ok {
 		s.respond(req, tx, 488, "Not Acceptable Here")
 		return
 	}
@@ -58,14 +75,22 @@ func (s *Server) handlePagingInvite(req *sip.Request, tx sip.ServerTransaction, 
 		s.respond(req, tx, 400, "Bad Request")
 		return
 	}
+	copyInviteToTag(req, dss)
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 	if err != nil {
+		_ = dss.Respond(480, "Temporarily Unavailable", nil)
+		return
+	}
+	rtcpConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+	if err != nil {
+		_ = conn.Close()
 		_ = dss.Respond(480, "Temporarily Unavailable", nil)
 		return
 	}
 	bc, err := s.StartLiveBroadcast(z.id, 2)
 	if err != nil {
 		_ = conn.Close()
+		_ = rtcpConn.Close()
 		code, reason := 480, "Temporarily Unavailable"
 		if err == ErrZoneBusy {
 			code, reason = 486, "Busy Here"
@@ -79,16 +104,17 @@ func (s *Server) handlePagingInvite(req *sip.Request, tx sip.ServerTransaction, 
 		srcIP = net.ParseIP(host)
 	}
 	ps := &pagingSession{
-		id: dss.InviteRequest.CallID().Value(), zoneID: z.id, dss: dss, conn: conn,
+		id: dss.InviteRequest.CallID().Value(), zoneID: z.id, dss: dss, conn: conn, rtcpConn: rtcpConn,
 		bc: bc, srcIP: srcIP, source: caller, sourceName: pagingSourceName(s.store, caller),
-		kind: "sip", startedAt: time.Now(), byeCh: make(chan struct{}), server: s,
+		kind: "sip", codec: codec, pt: pt, startedAt: time.Now(), byeCh: make(chan struct{}), server: s,
 	}
 	s.pagingAdd(ps)
 	s.pagingRecordStart(ps)
 	_ = dss.Respond(100, "Trying", nil)
 	go ps.readRTP()
+	go drainRTCP(ps.rtcpConn)
 
-	sdp := pagingSDP(s.advertiseHost, conn.LocalAddr().(*net.UDPAddr).Port)
+	sdp := pagingSDP(s.advertiseHost, conn.LocalAddr().(*net.UDPAddr).Port, rtcpConn.LocalAddr().(*net.UDPAddr).Port, codec, pt, offer.AudioDirection)
 	if err := s.respondSDPWithContact(dss, sdp); err != nil {
 		ps.stop()
 		return
@@ -106,8 +132,49 @@ func (s *Server) handlePagingInvite(req *sip.Request, tx sip.ServerTransaction, 
 	s.log.Info("paging ended", "call_id", ps.id, "zone", z.id)
 }
 
-func pagingSDP(host string, port int) []byte {
-	return []byte(fmt.Sprintf("v=0\r\no=- 1 1 IN IP4 %s\r\ns=MCS Paging\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio %d RTP/AVP 0 8\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\na=recvonly\r\n", host, host, port))
+func pagingCodec(info sdpInfo) (string, uint8, bool) {
+	if info.Codec == "PCMU" || info.Codec == "PCMA" {
+		pt := uint8(0)
+		if info.Codec == "PCMA" {
+			pt = 8
+		}
+		if info.PayloadType != 0 && info.PayloadType != 8 {
+			pt = info.PayloadType
+		}
+		return info.Codec, pt, true
+	}
+	for _, pt := range info.AudioPayloads {
+		switch pt {
+		case 0:
+			return "PCMU", 0, true
+		case 8:
+			return "PCMA", 8, true
+		}
+	}
+	for pt, codec := range info.AudioCodecs {
+		if codec == "PCMU" {
+			return "PCMU", pt, true
+		}
+		if codec == "PCMA" {
+			return "PCMA", pt, true
+		}
+	}
+	return "", 0, false
+}
+
+func pagingSDP(host string, port, rtcpPort int, codec string, pt uint8, offerDir string) []byte {
+	name := "PCMU"
+	if strings.EqualFold(codec, "PCMA") {
+		name = "PCMA"
+	}
+	dir := "recvonly"
+	switch strings.ToLower(strings.TrimSpace(offerDir)) {
+	case "recvonly", "inactive":
+		// The phone will not send media, and the paging source never sends
+		// media back, so the only honest answer is inactive.
+		dir = "inactive"
+	}
+	return []byte(fmt.Sprintf("v=0\r\no=- 1 1 IN IP4 %s\r\ns=MCS Paging\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio %d RTP/AVP %d\r\na=rtcp:%d IN IP4 %s\r\na=rtpmap:%d %s/8000\r\na=%s\r\n", host, host, port, pt, rtcpPort, host, pt, name, dir))
 }
 
 func (p *pagingSession) readRTP() {
@@ -124,10 +191,13 @@ func (p *pagingSession) readRTP() {
 		if !ok || len(payload) == 0 {
 			continue
 		}
-		switch pt {
-		case 8: // PCMA -> PCM -> PCMU
+		if pt != p.pt {
+			continue
+		}
+		switch p.codec {
+		case "PCMA":
 			payload = encodeULaw(decodeALawBytes(payload))
-		case 0: // PCMU
+		case "PCMU":
 		default:
 			continue
 		}
@@ -163,11 +233,26 @@ func decodeALawBytes(payload []byte) []int16 {
 	return out
 }
 
+// stopWithBye terminates an operator-stopped paging session and, when the
+// session was established over SIP, sends BYE so the phone does not stay in
+// the call. Incoming BYE uses stop() directly to avoid echoing a BYE back.
+func (p *pagingSession) stopWithBye() {
+	if p.dss != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_ = p.dss.Bye(ctx)
+		cancel()
+	}
+	p.stop()
+}
+
 func (p *pagingSession) stop() {
 	p.once.Do(func() {
 		close(p.byeCh)
 		if p.conn != nil {
 			_ = p.conn.Close()
+		}
+		if p.rtcpConn != nil {
+			_ = p.rtcpConn.Close()
 		}
 		if p.webPC != nil {
 			_ = p.webPC.Close()

@@ -40,7 +40,7 @@ func TestSRTPKeysAndSDPRewrite(t *testing.T) {
 	if !info.VideoSecure || !info.VideoCrypto.OK || info.VideoCodec != "H264" {
 		t.Fatalf("parse video = %+v", info)
 	}
-	out, err := rewriteSDPWithCrypto(body, 20000, 20002, "192.0.2.1", answerKey.SDP, answerKey.SDP)
+	out, err := rewriteSDPWithCrypto(body, 20000, 20001, 20002, 20003, "192.0.2.1", answerKey.SDP, answerKey.SDP)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +60,16 @@ func TestSRTPKeysAndSDPRewrite(t *testing.T) {
 }
 
 func secureSDP(port int, key *srtpKey) []byte {
+	return secureSDPWithRTCP(port, 0, key)
+}
+
+func secureSDPWithRTCP(port, rtcpPort int, key *srtpKey) []byte {
+	rtcp := ""
+	if rtcpPort > 0 {
+		rtcp = fmt.Sprintf("a=rtcp:%d IN IP4 127.0.0.1\r\n", rtcpPort)
+	}
 	return []byte(fmt.Sprintf("v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n"+
-		"m=audio %d RTP/SAVP 0\r\na=rtpmap:0 PCMU/8000\r\na=crypto:%s\r\n", port, key.SDP))
+		"m=audio %d RTP/SAVP 0\r\na=rtpmap:0 PCMU/8000\r\n%sa=crypto:%s\r\n", port, rtcp, key.SDP))
 }
 
 func newTestSRTPContext(t *testing.T, k *srtpKey) *srtp.Context {
@@ -117,7 +125,7 @@ func TestSRTPCall(t *testing.T) {
 			return
 		}
 		_ = dss.Respond(180, "Ringing", nil)
-		_ = dss.RespondSDP(secureSDP(28121, bKey))
+		_ = dss.RespondSDP(secureSDPWithRTCP(28121, 28121, bKey))
 	})
 	srvB.OnAck(func(*sip.Request, sip.ServerTransaction) {})
 	srvB.OnBye(func(req *sip.Request, tx sip.ServerTransaction) {
@@ -282,7 +290,7 @@ func TestSDPRewriteCanonicalMediaOrder(t *testing.T) {
 		"k=prompt\r\n" +
 		"a=rtpmap:96 H264/90000\r\n" +
 		"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:old\r\n")
-	out, err := rewriteSDPWithCrypto(body, 20000, 20002, "192.0.2.1",
+	out, err := rewriteSDPWithCrypto(body, 20000, 20001, 20002, 20003, "192.0.2.1",
 		"1 AES_CM_128_HMAC_SHA1_80 inline:audio", "1 AES_CM_128_HMAC_SHA1_80 inline:video")
 	if err != nil {
 		t.Fatal(err)
@@ -334,7 +342,7 @@ func TestSDPRewriteTransportAddresses(t *testing.T) {
 		"a=rtcp:4019 IN IP4 198.18.0.1\r\n" +
 		"a=rtpmap:0 PCMU/8000\r\n" +
 		"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:old\r\n")
-	out, err := rewriteSDPWithCrypto(body, 20000, 0, "192.168.68.106",
+	out, err := rewriteSDPWithCrypto(body, 20000, 20001, 0, 0, "192.168.68.106",
 		"1 AES_CM_128_HMAC_SHA1_80 inline:new", "")
 	if err != nil {
 		t.Fatal(err)
@@ -343,16 +351,41 @@ func TestSDPRewriteTransportAddresses(t *testing.T) {
 	if strings.Contains(text, "198.18.0.1") {
 		t.Fatalf("fake IP remained:\n%s", text)
 	}
-	if !strings.Contains(text, "o=- 4004784293 4004784293 IN IP4 192.168.68.106") {
+	if !strings.Contains(text, "o=- 4004784293 4004784294 IN IP4 192.168.68.106") {
 		t.Fatalf("origin not rewritten:\n%s", text)
 	}
 	if !strings.Contains(text, "c=IN IP4 192.168.68.106") {
 		t.Fatalf("connection not rewritten:\n%s", text)
 	}
-	if !strings.Contains(text, "a=rtcp:20000 IN IP4 192.168.68.106") {
+	if !strings.Contains(text, "a=rtcp:20001 IN IP4 192.168.68.106") {
 		t.Fatalf("RTCP port/address not rewritten:\n%s", text)
 	}
 	if strings.Contains(text, "a=rtcp:4019") {
 		t.Fatalf("old RTCP port remained:\n%s", text)
+	}
+}
+
+func TestParseSDPSelectsSupportedCrypto(t *testing.T) {
+	body := []byte("v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n" +
+		"m=audio 10000 RTP/SAVP 0\r\na=rtpmap:0 PCMU/8000\r\n" +
+		"a=crypto:1 AES_256_CM_HMAC_SHA1_80 inline:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\r\n" +
+		"a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=\r\n")
+	info := parseSDP(body)
+	if info.AudioCrypto.Suite != "AES_CM_128_HMAC_SHA1_80" {
+		t.Fatalf("selected crypto = %q, want supported suite", info.AudioCrypto.Suite)
+	}
+}
+
+func TestSRTPAnswerKeepsOfferTag(t *testing.T) {
+	c := parseCryptoAttr("7 AES_CM_128_HMAC_SHA1_80 inline:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	if c.Tag != "7" {
+		t.Fatalf("tag = %q, want 7", c.Tag)
+	}
+	k, err := newSRTPKeyWithTag(c.Suite, c.Tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(k.SDP, "7 ") {
+		t.Fatalf("answer crypto = %q, want tag 7", k.SDP)
 	}
 }

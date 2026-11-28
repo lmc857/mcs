@@ -136,7 +136,7 @@ func (s *Server) HandleWebRTCOffer(ctx context.Context, callID, offerSDP string,
 	c.stateMu.RLock()
 	tap := c.videoTap
 	audioTap := c.audioTap
-	audioCodec := c.codecA
+	audioCodec := c.codecB
 	c.stateMu.RUnlock()
 	if tap == nil || audioTap == nil {
 		return "", fmt.Errorf("call has no video")

@@ -31,3 +31,12 @@ func TestSRTPPolicy(t *testing.T) {
 		t.Fatalf("auto rejected SRTP: %v", err)
 	}
 }
+
+func TestSRTPPolicyRejectsUnsupportedSuite(t *testing.T) {
+	srv := &Server{srtpMode: "auto"}
+	offer := sdpInfo{HasAudio: true, AudioPort: 10000, AudioSecure: true,
+		AudioCrypto: cryptoInfo{OK: true, Suite: "AES_256_CM_HMAC_SHA1_80"}}
+	if err := srv.checkSRTPPolicy(offer); err == nil {
+		t.Fatal("auto mode accepted an unsupported SRTP suite")
+	}
+}

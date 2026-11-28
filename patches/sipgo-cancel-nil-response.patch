@@ -1,0 +1,12 @@
+--- a/dialog_client.go
++++ b/dialog_client.go
+@@ -359,6 +359,9 @@ func (s *DialogClientSession) inviteCancel(ctx context.Context, tx sip.ClientTransaction) error {
+ 	if err != nil {
+ 		return err
+ 	}
++	if res == nil {
++		return fmt.Errorf("cancel transaction returned no response")
++	}
+ 	if res.StatusCode != 200 {
+ 		return fmt.Errorf("cancel failed with non 200. code=%d", res.StatusCode)
+ 	}

@@ -78,3 +78,52 @@ func TestALawRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestTranscodePreservesEventsAndHeaders(t *testing.T) {
+	// telephone-event must never be treated as G.711 samples.
+	event := make([]byte, 16)
+	event[0] = 0x80
+	event[1] = 101
+	event[12] = 0x0a
+	event[13] = 0x00
+	event[14] = 0x00
+	event[15] = 0x50
+	out := transcodeRTP(event, "PCMU", "PCMA")
+	if len(out) != len(event) {
+		t.Fatalf("event len = %d, want %d", len(out), len(event))
+	}
+	for i := range event {
+		if out[i] != event[i] {
+			t.Fatalf("telephone-event mutated at %d: %x", i, out)
+		}
+	}
+
+	// CSRC list and header extension must be kept intact and skipped when
+	// converting the payload.
+	pkt := make([]byte, 16+4+160)
+	pkt[0] = 0x91 // V=2, CC=1, X=1
+	pkt[1] = 0
+	pkt[2], pkt[3] = 0, 1
+	pkt[4], pkt[7] = 0, 1
+	for i := 12; i < 16; i++ {
+		pkt[i] = 0xAA // CSRC
+	}
+	// extension: profile 0xBEDE, length 1 (4 bytes)
+	pkt[16], pkt[17] = 0xBE, 0xDE
+	pkt[18], pkt[19] = 0, 1
+	for i := 20; i < len(pkt); i++ {
+		pkt[i] = 0xFF
+	}
+	out = transcodeRTP(pkt, "PCMU", "PCMA")
+	if len(out) != len(pkt) {
+		t.Fatalf("len = %d, want %d", len(out), len(pkt))
+	}
+	if out[0] != pkt[0] || out[1]&0x7f != 8 {
+		t.Fatalf("header not preserved: %x", out[:2])
+	}
+	for i := 2; i < 20; i++ {
+		if out[i] != pkt[i] {
+			t.Fatalf("header byte %d changed: %x -> %x", i, pkt[i], out[i])
+		}
+	}
+}

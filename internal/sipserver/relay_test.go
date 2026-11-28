@@ -63,6 +63,17 @@ func TestRelayH264PTAndRTCPPort(t *testing.T) {
 		t.Fatalf("rtcp: %v", err)
 	}
 
+	// RTCP sent to the dedicated relay RTCP port must also be forwarded to the
+	// peer's RTCP port (not the peer's RTP port).
+	rtcpRelayAddr := &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: r.rtcpPort()}
+	if _, err := src.WriteToUDP(rtcpPkt, rtcpRelayAddr); err != nil {
+		t.Fatal(err)
+	}
+	_ = rtcpDst.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, _, err := rtcpDst.ReadFromUDP(buf); err != nil {
+		t.Fatalf("dedicated rtcp: %v", err)
+	}
+
 	// An RTCP packet from the source must not make subsequent RTP go to the
 	// source's RTCP port. Send another RTP and verify it still reaches RTP.
 	rtpPkt[13] = 0xcc
@@ -80,5 +91,37 @@ func TestParseSDPRTCP(t *testing.T) {
 	info := parseSDP([]byte("v=0\r\nc=IN IP4 127.0.0.1\r\nm=audio 4000 RTP/AVP 0\r\na=rtcp:4001\r\na=rtcp-mux\r\nm=video 5000 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=rtcp:5001 IN IP4 127.0.0.1\r\n"))
 	if info.AudioRTCPPort != 4001 || !info.AudioRTCPMux || info.VideoRTCPPort != 5001 || info.VideoPT != 96 {
 		t.Fatalf("rtcp info: %+v", info)
+	}
+	if info.VideoRTCPIP != "127.0.0.1" {
+		t.Fatalf("rtcp address = %q, want 127.0.0.1", info.VideoRTCPIP)
+	}
+}
+
+func TestIsRTCPRejectsNonVersion2(t *testing.T) {
+	pkt := make([]byte, 8)
+	pkt[0] = 0x40 // version 1
+	pkt[1] = 200
+	if isRTCP(pkt) {
+		t.Fatal("version-1 packet treated as RTCP")
+	}
+	pkt[0] = 0x80
+	if !isRTCP(pkt) {
+		t.Fatal("version-2 RTCP packet not detected")
+	}
+}
+
+func TestRelayRTCPDefaultsToRTPPlusOne(t *testing.T) {
+	r, err := newRelay()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.close()
+	r.setPeerRTCP("127.0.0.1", 4000, 0, false)
+	if p := r.rtcpPeer.Load(); p == nil || p.Port != 4001 {
+		t.Fatalf("default RTCP peer = %+v, want RTP+1 (4001)", p)
+	}
+	r.setPeerRTCP("127.0.0.1", 4000, 0, true)
+	if p := r.rtcpPeer.Load(); p == nil || p.Port != 4000 {
+		t.Fatalf("mux RTCP peer = %+v, want RTP port (4000)", p)
 	}
 }

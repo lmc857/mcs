@@ -55,26 +55,29 @@ type conferenceRoom struct {
 }
 
 type conferenceParticipant struct {
-	id     string
-	ext    string
-	name   string
-	codec  string
-	pt     uint8
-	conn   *net.UDPConn
-	dss    *sipgo.DialogServerSession
-	room   *conferenceRoom
-	server *Server
+	id       string
+	ext      string
+	name     string
+	codec    string
+	pt       uint8
+	conn     *net.UDPConn
+	rtcpConn *net.UDPConn
+	dss      *sipgo.DialogServerSession
+	room     *conferenceRoom
+	server   *Server
 
 	remoteMu sync.Mutex
 	remote   *net.UDPAddr
 
-	videoMu     sync.Mutex
-	videoConn   *net.UDPConn
-	videoRemote *net.UDPAddr
-	videoPT     uint8
-	hasVideo    bool
-	videoSSRC   uint32
-	lastPLI     time.Time
+	videoMu         sync.Mutex
+	videoConn       *net.UDPConn
+	videoRTCPConn   *net.UDPConn
+	videoRemote     *net.UDPAddr
+	videoRTCPRemote *net.UDPAddr
+	videoPT         uint8
+	hasVideo        bool
+	videoSSRC       uint32
+	lastPLI         time.Time
 
 	webrtcPC    *webrtc.PeerConnection
 	webrtcAudio *webrtc.TrackLocalStaticRTP
@@ -690,7 +693,8 @@ func (r *conferenceRoom) publishVideo(p *conferenceParticipant, pkt *rtp.Packet)
 		p.videoSSRC = pkt.SSRC
 	}
 	ssrc := p.videoSSRC
-	videoConn, videoRemote := p.videoConn, p.videoRemote
+	videoConn := p.videoConn
+	videoRTCPRemote := p.videoRTCPRemote
 	needPLI := ssrc != 0 && time.Since(p.lastPLI) > 2*time.Second
 	if needPLI {
 		p.lastPLI = time.Now()
@@ -701,12 +705,9 @@ func (r *conferenceRoom) publishVideo(p *conferenceParticipant, pkt *rtp.Packet)
 			go func() {
 				_ = p.webrtcPC.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: ssrc}})
 			}()
-		} else if videoConn != nil && videoRemote != nil {
-			// Best-effort PLI to a SIP video source's RTCP port (RTP+1).
+		} else if videoConn != nil && videoRTCPRemote != nil {
 			if raw, err := (&rtcp.PictureLossIndication{MediaSSRC: ssrc}).Marshal(); err == nil {
-				rtcpAddr := *videoRemote
-				rtcpAddr.Port++
-				_, _ = videoConn.WriteToUDP(raw, &rtcpAddr)
+				_, _ = videoConn.WriteToUDP(raw, videoRTCPRemote)
 			}
 		}
 	}
@@ -760,8 +761,14 @@ func (p *conferenceParticipant) stop(sendBye bool) {
 		if p.conn != nil {
 			_ = p.conn.Close()
 		}
+		if p.rtcpConn != nil {
+			_ = p.rtcpConn.Close()
+		}
 		if p.videoConn != nil {
 			_ = p.videoConn.Close()
+		}
+		if p.videoRTCPConn != nil {
+			_ = p.videoRTCPConn.Close()
 		}
 		if p.webrtcPC != nil {
 			_ = p.webrtcPC.Close()
@@ -840,6 +847,16 @@ func (s *Server) handleConferenceInvite(req *sip.Request, tx sip.ServerTransacti
 		s.respond(req, tx, 488, "Not Acceptable Here")
 		return
 	}
+	if offer.HasIPv6 || offer.BadPayloadType || offer.AudioLines > 1 || offer.VideoLines > 1 {
+		s.respond(req, tx, 488, "Multiple or IPv6 Media Not Supported")
+		return
+	}
+	if s.srtpMode == "required" || offer.AudioSecure || (offer.HasVideo && offer.VideoPort > 0 && offer.VideoSecure) {
+		// Conference mixing is plain RTP. Do not let a required-SRTP policy or
+		// an SAVP offer silently downgrade to RTP/AVP.
+		s.respond(req, tx, 488, "SRTP Not Supported Here")
+		return
+	}
 	codec, pt, ok := conferenceCodec(offer)
 	if !ok {
 		s.respond(req, tx, 488, "Not Acceptable Here")
@@ -850,21 +867,34 @@ func (s *Server) handleConferenceInvite(req *sip.Request, tx sip.ServerTransacti
 		s.respond(req, tx, 400, "Bad Request")
 		return
 	}
+	copyInviteToTag(req, dss)
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 	if err != nil {
 		_ = dss.Respond(480, "Temporarily Unavailable", nil)
 		return
 	}
-	var videoConn *net.UDPConn
+	rtcpConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+	if err != nil {
+		_ = conn.Close()
+		_ = dss.Respond(480, "Temporarily Unavailable", nil)
+		return
+	}
+	var videoConn, videoRTCPConn *net.UDPConn
 	videoPT := uint8(0)
 	videoPort := 0
 	if offer.HasVideo && strings.EqualFold(offer.VideoCodec, "H264") && offer.VideoPort > 0 {
 		videoConn, _ = net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 		if videoConn != nil {
-			videoPort = videoConn.LocalAddr().(*net.UDPAddr).Port
-			videoPT = offer.VideoPT
-			if videoPT == 0 {
-				videoPT = 96
+			videoRTCPConn, _ = net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+			if videoRTCPConn == nil {
+				_ = videoConn.Close()
+				videoConn = nil
+			} else {
+				videoPort = videoConn.LocalAddr().(*net.UDPAddr).Port
+				videoPT = offer.VideoPT
+				if videoPT == 0 {
+					videoPT = 96
+				}
 			}
 		}
 	}
@@ -875,30 +905,47 @@ func (s *Server) handleConferenceInvite(req *sip.Request, tx sip.ServerTransacti
 	}
 	callID := dss.InviteRequest.CallID().Value()
 	p := &conferenceParticipant{
-		id: callID, ext: from, name: name, codec: codec, pt: pt, conn: conn, dss: dss, server: s,
-		remote:    conferenceRemote(offer, req.Source()),
-		videoConn: videoConn, videoRemote: conferenceVideoRemote(offer, req.Source()), videoPT: videoPT,
-		audioProc: newConferenceAudioState(), stopCh: make(chan struct{}), joinedAt: time.Now(),
+		id: callID, ext: from, name: name, codec: codec, pt: pt, conn: conn, rtcpConn: rtcpConn, dss: dss, server: s,
+		remote:          conferenceRemote(offer, req.Source()),
+		videoConn:       videoConn,
+		videoRTCPConn:   videoRTCPConn,
+		videoRemote:     conferenceVideoRemote(offer, req.Source()),
+		videoRTCPRemote: conferenceVideoRTCPRemote(offer, req.Source()),
+		videoPT:         videoPT,
+		audioProc:       newConferenceAudioState(), stopCh: make(chan struct{}), joinedAt: time.Now(),
 		seq: uint16(time.Now().UnixNano()), ts: uint32(time.Now().UnixNano()), ssrc: uint32(time.Now().UnixNano()),
 	}
 	if !room.add(p) {
 		_ = conn.Close()
+		_ = rtcpConn.Close()
 		if videoConn != nil {
 			_ = videoConn.Close()
+		}
+		if videoRTCPConn != nil {
+			_ = videoRTCPConn.Close()
 		}
 		_ = dss.Respond(486, "Busy Here", nil)
 		return
 	}
 	s.conference.addCall(p)
 	_ = dss.Respond(100, "Trying", nil)
-	sdp := conferenceSDP(s.advertiseHost, conn.LocalAddr().(*net.UDPAddr).Port, codec, videoPort, videoPT)
+	audioRTCPPort := rtcpConn.LocalAddr().(*net.UDPAddr).Port
+	videoRTCPPort := 0
+	if videoRTCPConn != nil {
+		videoRTCPPort = videoRTCPConn.LocalAddr().(*net.UDPAddr).Port
+	}
+	sdp := conferenceSDP(s.advertiseHost, conn.LocalAddr().(*net.UDPAddr).Port, audioRTCPPort, codec, pt, offer.AudioDirection, videoPort, videoPT, videoRTCPPort, offer.HasVideo, offer.VideoDirection)
 	if err := s.respondSDPWithContact(dss, sdp); err != nil {
 		p.stop(false)
 		return
 	}
 	go p.readRTP()
+	go drainRTCP(p.rtcpConn)
 	if videoConn != nil {
 		go p.readVideoRTP()
+	}
+	if videoRTCPConn != nil {
+		go drainRTCP(videoRTCPConn)
 	}
 	s.log.Info("conference joined", "room", room.number, "ext", from, "call_id", callID, "codec", codec)
 	s.emit("conference.joined", map[string]any{"room": room.number, "id": callID, "ext": from, "name": name})
@@ -932,6 +979,9 @@ func conferenceCodec(info sdpInfo) (string, uint8, bool) {
 		pt := uint8(0)
 		if info.Codec == "PCMA" {
 			pt = 8
+		}
+		if info.PayloadType != 0 && info.PayloadType != 8 {
+			pt = info.PayloadType
 		}
 		return info.Codec, pt, true
 	}
@@ -972,16 +1022,60 @@ func conferenceRemote(info sdpInfo, source string) *net.UDPAddr {
 	return &net.UDPAddr{IP: ip, Port: port}
 }
 
-func conferenceSDP(host string, port int, codec string, videoPort int, videoPT uint8) []byte {
-	pt, name := 0, "PCMU"
-	if codec == "PCMA" {
-		pt, name = 8, "PCMA"
+func conferenceSDP(host string, port, audioRTCPPort int, codec string, pt uint8, audioDir string, videoPort int, videoPT uint8, videoRTCPPort int, videoOffered bool, videoDir string) []byte {
+	name := "PCMU"
+	if strings.EqualFold(codec, "PCMA") {
+		name = "PCMA"
 	}
-	sdp := fmt.Sprintf("v=0\r\no=- 1 1 IN IP4 %s\r\ns=MCS Conference\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio %d RTP/AVP %d\r\na=rtpmap:%d %s/8000\r\na=sendrecv\r\n", host, host, port, pt, pt, name)
+	sdp := fmt.Sprintf("v=0\r\no=- 1 1 IN IP4 %s\r\ns=MCS Conference\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio %d RTP/AVP %d\r\na=rtcp:%d IN IP4 %s\r\na=rtpmap:%d %s/8000\r\na=%s\r\n", host, host, port, pt, audioRTCPPort, host, pt, name, answerDirection(audioDir))
+	if !videoOffered {
+		return []byte(sdp)
+	}
 	if videoPort > 0 && videoPT > 0 {
-		sdp += fmt.Sprintf("m=video %d RTP/AVP %d\r\na=rtpmap:%d H264/90000\r\na=fmtp:%d packetization-mode=1\r\na=sendrecv\r\n", videoPort, videoPT, videoPT, videoPT)
+		sdp += fmt.Sprintf("m=video %d RTP/AVP %d\r\na=rtcp:%d IN IP4 %s\r\na=rtpmap:%d H264/90000\r\na=fmtp:%d packetization-mode=1\r\na=%s\r\n", videoPort, videoPT, videoRTCPPort, host, videoPT, videoPT, answerDirection(videoDir))
+	} else {
+		// RFC 3264: every offered m= line must appear in the answer; reject an
+		// unsupported video stream by setting its port to 0.
+		rejectPT := videoPT
+		if rejectPT == 0 {
+			rejectPT = 96
+		}
+		sdp += fmt.Sprintf("m=video 0 RTP/AVP %d\r\n", rejectPT)
 	}
 	return []byte(sdp)
+}
+
+func conferenceVideoRTCPRemote(info sdpInfo, source string) *net.UDPAddr {
+	host := info.ConnIP
+	port := info.VideoRTCPPort
+	if port <= 0 {
+		port = info.VideoPort + 1
+	}
+	if host == "" || host == "0.0.0.0" {
+		if h, p, err := net.SplitHostPort(source); err == nil {
+			host = h
+			if port <= 0 {
+				fmt.Sscanf(p, "%d", &port)
+			}
+		}
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || ip.IsUnspecified() || port <= 0 {
+		return nil
+	}
+	return &net.UDPAddr{IP: ip, Port: port}
+}
+
+func drainRTCP(conn *net.UDPConn) {
+	if conn == nil {
+		return
+	}
+	buf := make([]byte, 2048)
+	for {
+		if _, _, err := conn.ReadFromUDP(buf); err != nil {
+			return
+		}
+	}
 }
 
 func conferenceVideoRemote(info sdpInfo, source string) *net.UDPAddr {

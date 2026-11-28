@@ -34,38 +34,40 @@ type alarmTarget struct {
 }
 
 type call struct {
-	id         string
-	aCallID    string
-	bCallID    string
-	from       string
-	to         string
-	a          *sipgo.DialogServerSession
-	b          *sipgo.DialogClientSession
-	relayA     *relay
-	relayB     *relay
-	videoA     *relay
-	videoB     *relay
-	audioTap   *mediaTap
-	videoTap   *mediaTap
-	rec        *recorder
-	codecA     string
-	codecB     string
-	audioPT    uint8
-	startAt    time.Time
-	answerAt   time.Time
-	result     string
-	lastCode   int
-	lastReason string
-	lastError  string
-	targets    []alarmTarget
-	attempt    int
-	level      int
-	alarmID    string
-	ctx        context.Context
-	cancel     context.CancelFunc
-	once       sync.Once
-	stateMu    sync.RWMutex
-	server     *Server
+	id           string
+	aCallID      string
+	bCallID      string
+	from         string
+	to           string
+	a            *sipgo.DialogServerSession
+	b            *sipgo.DialogClientSession
+	relayA       *relay
+	relayB       *relay
+	videoA       *relay
+	videoB       *relay
+	audioTap     *mediaTap
+	videoTap     *mediaTap
+	rec          *recorder
+	codecA       string
+	codecB       string
+	audioPT      uint8
+	startAt      time.Time
+	answerAt     time.Time
+	ackAt        time.Time
+	lateAnswerCh chan []byte
+	result       string
+	lastCode     int
+	lastReason   string
+	lastError    string
+	targets      []alarmTarget
+	attempt      int
+	level        int
+	alarmID      string
+	ctx          context.Context
+	cancel       context.CancelFunc
+	once         sync.Once
+	stateMu      sync.RWMutex
+	server       *Server
 }
 
 type callRegistry struct {
@@ -143,6 +145,29 @@ func (r *callRegistry) list() []*call {
 var callSeq atomic.Uint64
 
 func (s *Server) handleInvite(req *sip.Request, tx sip.ServerTransaction) {
+	if s.rejectUnsupportedRequire(req, tx) {
+		return
+	}
+	if len(req.Body()) > 0 && !isSDPContentType(req) {
+		res := sip.NewResponseFromRequest(req, 415, "Unsupported Media Type", nil)
+		res.AppendHeader(sip.NewHeader("Accept", "application/sdp"))
+		res.AppendHeader(sip.NewHeader("Server", serverName))
+		_ = tx.Respond(res)
+		return
+	}
+	// A To-tag means this is an in-dialog INVITE (re-INVITE). MCS currently
+	// does not renegotiate media, so reject it explicitly instead of treating
+	// the Contact user ("mcs") as a new call target and returning 404.
+	if _, err := sip.DialogIDFromRequestUAS(req); err == nil {
+		if s.hasSIPDialog(req) {
+			s.log.Info("re-invite rejected", "call_id", req.CallID().Value(), "source", req.Source())
+			s.respond(req, tx, 488, "Not Acceptable Here")
+			return
+		}
+		s.log.Info("unknown in-dialog invite", "call_id", req.CallID().Value(), "source", req.Source())
+		s.respond(req, tx, 481, "Call/Transaction Does Not Exist")
+		return
+	}
 	from := ""
 	if f := req.From(); f != nil {
 		from = f.Address.User
@@ -158,18 +183,34 @@ func (s *Server) handleInvite(req *sip.Request, tx sip.ServerTransaction) {
 	}
 	targets := s.resolveTargets(to, from)
 	if len(targets) == 0 {
-		s.respond(req, tx, 404, "Not Found")
-		s.log.Info("invite rejected: target not found", "from", from, "to", to)
+		// Distinguish "no such extension" (404) from "known but offline"
+		// (480, RFC 3261 21.4.17) and an alarm number with no available
+		// operator (480).
+		if _, known := s.store.Get(to); known || s.isAlarm(to) {
+			s.respond(req, tx, 480, "Temporarily Unavailable")
+			s.log.Info("invite rejected: target offline", "from", from, "to", to)
+		} else {
+			s.respond(req, tx, 404, "Not Found")
+			s.log.Info("invite rejected: target not found", "from", from, "to", to)
+		}
 		return
 	}
 	body := req.Body()
 	if len(body) == 0 {
-		s.respond(req, tx, 488, "Not Acceptable Here")
+		if s.srtpMode == "required" {
+			s.respond(req, tx, 488, "SRTP Not Supported Here")
+			return
+		}
+		s.handleLateOfferInvite(req, tx, from, to, targets)
 		return
 	}
 	offer := parseSDP(body)
 	if !offer.HasAudio || offer.AudioPort == 0 {
 		s.respond(req, tx, 488, "Not Acceptable Here")
+		return
+	}
+	if offer.HasIPv6 || offer.BadPayloadType || offer.AudioLines > 1 || offer.VideoLines > 1 {
+		s.respond(req, tx, 488, "Multiple or IPv6 Media Not Supported")
 		return
 	}
 	if err := s.checkSRTPPolicy(offer); err != nil {
@@ -182,6 +223,7 @@ func (s *Server) handleInvite(req *sip.Request, tx sip.ServerTransaction) {
 		s.respond(req, tx, 400, "Bad Request")
 		return
 	}
+	copyInviteToTag(req, dss)
 	ctx, cancel := context.WithCancel(context.Background())
 	now := time.Now()
 	c := &call{
@@ -197,6 +239,17 @@ func (s *Server) handleInvite(req *sip.Request, tx sip.ServerTransaction) {
 		server:  s,
 	}
 	s.calls.add(c)
+	// sipgo's transaction layer handles a CANCEL that matches this INVITE
+	// transaction itself (200 for CANCEL + 487 for INVITE) and never calls
+	// srv.OnCancel. ReadInvite ends the dialog context in that case, so use it
+	// to cancel the call and let tryTarget send CANCEL/BYE to the B-leg.
+	go func() {
+		select {
+		case <-dss.Context().Done():
+			c.cancel()
+		case <-ctx.Done():
+		}
+	}()
 
 	if s.isAlarm(to) {
 		ev := s.alarms.Create(store.Alarm{
@@ -219,6 +272,52 @@ func (s *Server) handleInvite(req *sip.Request, tx sip.ServerTransaction) {
 	// Keep the INVITE transaction alive until the call ends: sipgo terminates
 	// the server transaction as soon as the handler returns.
 	s.bridge(c, offer)
+}
+
+// copyInviteToTag copies the UAS To-tag from the dialog back onto the original
+// request. sipgo builds the transaction-layer 487 from tx.origin; without this
+// the 487 would carry a different To-tag than the 100/180/200 responses.
+func copyInviteToTag(req *sip.Request, dss *sipgo.DialogServerSession) {
+	if req == nil || req.To() == nil || dss == nil || dss.InviteRequest == nil || dss.InviteRequest.To() == nil {
+		return
+	}
+	if tag, ok := dss.InviteRequest.To().Params.Get("tag"); ok {
+		req.To().Params.Add("tag", tag)
+	}
+}
+
+// hasSIPDialog reports whether the request's dialog ID matches a known call,
+// conference participant or paging session. A-leg/Conference dialogs use the
+// UAS role; the B-leg of a B2BUA call uses the UAC role.
+func (s *Server) hasSIPDialog(req *sip.Request) bool {
+	callID := req.CallID().Value()
+	if id, err := sip.DialogIDFromRequestUAS(req); err == nil {
+		for _, c := range s.calls.list() {
+			c.stateMu.RLock()
+			a := c.a
+			c.stateMu.RUnlock()
+			if a != nil && a.ID == id {
+				return true
+			}
+		}
+		if p := s.conference.byCallID(callID); p != nil && p.dss != nil && p.dss.ID == id {
+			return true
+		}
+		if ps := s.pagingGet(callID); ps != nil && ps.dss != nil && ps.dss.ID == id {
+			return true
+		}
+	}
+	if id, err := sip.DialogIDFromRequestUAC(req); err == nil {
+		for _, c := range s.calls.list() {
+			c.stateMu.RLock()
+			b := c.b
+			c.stateMu.RUnlock()
+			if b != nil && b.ID == id {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Server) isAlarm(to string) bool {
@@ -308,7 +407,7 @@ func (s *Server) bridge(c *call, offer sdpInfo) {
 	lastCode, lastReason, lastError := c.lastCode, c.lastReason, c.lastError
 	c.stateMu.RUnlock()
 	code, reason := 480, "Temporarily Unavailable"
-	if lastCode > 0 {
+	if lastCode >= 300 {
 		code, reason = lastCode, lastReason
 	}
 	if code == 401 || code == 407 {
@@ -347,15 +446,19 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 		rb.close()
 		return c.localFailure(t, "recorder", err)
 	}
+	codecA := codecFor(offer)
+	audioPT := offer.PayloadType
+	c.stateMu.Lock()
 	c.relayA, c.relayB, c.rec = ra, rb, rec
+	c.codecA, c.audioPT = codecA, audioPT
+	c.stateMu.Unlock()
 	ra.transcode = s.mediaTranscode
 	rb.transcode = s.mediaTranscode
-	aMediaIP := mediaIPForSource(offer.ConnIP, c.a.InviteRequest.Source())
+	aMediaIP := mediaIPForSource(mediaConnIP(offer.AudioConnIP, offer.ConnIP), c.a.InviteRequest.Source())
 	s.log.Info("a-leg media", "call_id", c.id, "sdp_ip", offer.ConnIP, "peer_ip", aMediaIP, "port", offer.AudioPort)
-	ra.setPeerRTCP(aMediaIP, offer.AudioPort, offer.AudioRTCPPort, offer.AudioRTCPMux)
-	c.codecA = codecFor(offer)
-	c.audioPT = offer.PayloadType
-	ra.codec = c.codecA
+	aRTCPIP := rtcpIPFor(offer.AudioRTCPIP, aMediaIP, c.a.InviteRequest.Source())
+	ra.setPeerRTCPHost(aMediaIP, aRTCPIP, offer.AudioPort, offer.AudioRTCPPort, offer.AudioRTCPMux)
+	ra.codec = codecA
 
 	hasVideo := offer.HasVideo && offer.VideoPort > 0
 	var va, vb *relay
@@ -371,11 +474,14 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 			c.cleanupAttempt()
 			return c.localFailure(t, "rtp-relay-video-b", err)
 		}
+		c.stateMu.Lock()
 		c.videoA, c.videoB = va, vb
+		c.stateMu.Unlock()
 	}
-	videoPortB := 0
+	videoPortB, videoRTCPPortB := 0, 0
 	if hasVideo {
 		videoPortB = vb.port()
+		videoRTCPPortB = vb.rtcpPort()
 	}
 
 	secureAudio := offer.AudioSecure
@@ -386,7 +492,7 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 			c.cleanupAttempt()
 			return c.localFailure(t, "srtp-offer-audio", fmt.Errorf("SAVP audio without a=crypto"))
 		}
-		if aAudioKey, err = newSRTPKeyFor(offer.AudioCrypto.Suite); err != nil {
+		if aAudioKey, err = newSRTPKeyWithTag(offer.AudioCrypto.Suite, offer.AudioCrypto.Tag); err != nil {
 			c.cleanupAttempt()
 			return c.localFailure(t, "srtp-key-audio-a", err)
 		}
@@ -400,7 +506,7 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 			c.cleanupAttempt()
 			return c.localFailure(t, "srtp-offer-video", fmt.Errorf("SAVP video without a=crypto"))
 		}
-		if aVideoKey, err = newSRTPKeyFor(offer.VideoCrypto.Suite); err != nil {
+		if aVideoKey, err = newSRTPKeyWithTag(offer.VideoCrypto.Suite, offer.VideoCrypto.Tag); err != nil {
 			c.cleanupAttempt()
 			return c.localFailure(t, "srtp-key-video-a", err)
 		}
@@ -416,7 +522,7 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 	if secureVideo {
 		videoCryptoB = bVideoKey.SDP
 	}
-	sdpB, err := rewriteSDPWithCrypto(c.a.InviteRequest.Body(), rb.port(), videoPortB, s.advertiseHost, audioCryptoB, videoCryptoB)
+	sdpB, err := rewriteSDPWithCrypto(c.a.InviteRequest.Body(), rb.port(), rb.rtcpPort(), videoPortB, videoRTCPPortB, s.advertiseHost, audioCryptoB, videoCryptoB)
 	if err != nil {
 		c.cleanupAttempt()
 		return c.localFailure(t, "sdp-rewrite", err)
@@ -436,8 +542,8 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 	c.stateMu.Unlock()
 	s.log.Info("b-leg invite", "call_id", c.id, "to", t.view.Ext, "uri", uri.String(), "contact", t.view.Contact, "source", t.view.Source)
 	reqB := sip.NewRequest(sip.INVITE, uri)
-	reqB.AppendHeader(sip.NewHeader("From", fmt.Sprintf("<sip:%s@%s>;tag=%d", caller, s.domain, time.Now().UnixNano())))
-	reqB.AppendHeader(sip.NewHeader("To", fmt.Sprintf("<sip:%s@%s>", t.view.Ext, s.domain)))
+	reqB.AppendHeader(sip.NewHeader("From", fmt.Sprintf("<sip:%s@%s>;tag=%d", safeSIPValue(caller), safeSIPValue(s.domain), time.Now().UnixNano())))
+	reqB.AppendHeader(sip.NewHeader("To", fmt.Sprintf("<sip:%s@%s>", safeSIPValue(t.view.Ext), safeSIPValue(s.domain))))
 	reqB.AppendHeader(sip.NewHeader("Call-ID", bID))
 	reqB.AppendHeader(sip.NewHeader("CSeq", "1 INVITE"))
 	reqB.AppendHeader(sip.NewHeader("Max-Forwards", "69"))
@@ -479,9 +585,10 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 			if res.IsProvisional() {
 				body := res.Body()
 				if len(body) > 0 {
-					videoPortA := 0
+					videoPortA, videoRTCPPortA := 0, 0
 					if hasVideo {
 						videoPortA = va.port()
+						videoRTCPPortA = va.rtcpPort()
 					}
 					audioCryptoA, videoCryptoA := "", ""
 					if aAudioKey != nil {
@@ -490,7 +597,7 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 					if aVideoKey != nil {
 						videoCryptoA = aVideoKey.SDP
 					}
-					if rewritten, err := rewriteSDPWithCrypto(body, ra.port(), videoPortA, s.advertiseHost, audioCryptoA, videoCryptoA); err == nil {
+					if rewritten, err := rewriteSDPWithCrypto(body, ra.port(), ra.rtcpPort(), videoPortA, videoRTCPPortA, s.advertiseHost, audioCryptoA, videoCryptoA); err == nil {
 						body = rewritten
 					}
 				}
@@ -512,18 +619,58 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 		return false, res
 	}
 
+	// RFC 3261 13.2.2.4: ACK every 2xx before doing anything else. If the
+	// local SRTP/SDP checks below reject this target, we can then end the
+	// confirmed dialog with BYE instead of leaving the callee retransmitting
+	// its 200 response.
+	ackCtx, ackCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ackErr := dcs.Ack(ackCtx)
+	ackCancel()
+	if ackErr != nil {
+		s.log.Warn("ack callee failed", "call_id", c.id, "to", t.view.Ext, "error", ackErr)
+		c.cleanupAttempt()
+		return false, "failed"
+	}
+	if c.ctx.Err() != nil {
+		return c.failAnsweredTarget(dcs, "canceled")
+	}
+
 	answer := dcs.InviteResponse.Body()
 	infoB := parseSDP(answer)
-	bMediaIP := mediaIPForSource(infoB.ConnIP, t.view.Source)
+	if infoB.HasIPv6 || infoB.BadPayloadType || infoB.AudioLines > 1 || infoB.VideoLines > 1 {
+		s.log.Warn("b-leg answer has unsupported media layout", "call_id", c.id,
+			"ipv6", infoB.HasIPv6, "bad_pt", infoB.BadPayloadType, "audio_lines", infoB.AudioLines, "video_lines", infoB.VideoLines)
+		return c.failAnsweredTarget(dcs, "failed")
+	}
+	if !infoB.HasAudio || infoB.AudioPort <= 0 {
+		s.log.Warn("b-leg answer has no usable audio", "call_id", c.id, "to", t.view.Ext,
+			"sdp_audio", infoB.HasAudio, "port", infoB.AudioPort)
+		return c.failAnsweredTarget(dcs, "failed")
+	}
+	bMediaIP := mediaIPForSource(mediaConnIP(infoB.AudioConnIP, infoB.ConnIP), t.view.Source)
+	if bMediaIP == "" {
+		s.log.Warn("b-leg answer has no media address", "call_id", c.id, "to", t.view.Ext)
+		return c.failAnsweredTarget(dcs, "failed")
+	}
 	s.log.Info("b-leg media", "call_id", c.id, "sdp_ip", infoB.ConnIP, "peer_ip", bMediaIP, "port", infoB.AudioPort)
-	rb.setPeerRTCP(bMediaIP, infoB.AudioPort, infoB.AudioRTCPPort, infoB.AudioRTCPMux)
-	c.codecB = codecFor(infoB)
-	rb.codec = c.codecB
-	s.log.Info("call codecs", "call_id", c.id, "a", c.codecA, "b", c.codecB, "transcode", s.mediaTranscode)
+	bRTCPIP := rtcpIPFor(infoB.AudioRTCPIP, bMediaIP, t.view.Source)
+	rb.setPeerRTCPHost(bMediaIP, bRTCPIP, infoB.AudioPort, infoB.AudioRTCPPort, infoB.AudioRTCPMux)
+	codecB := codecFor(infoB)
+	// The answer forwarded to the caller is the B-leg answer, so the caller
+	// actually sends codecB. Use it for the A-leg relay, recording and browser
+	// attachments; codecA is only the offer-side value kept for the log.
+	ra.codec = codecB
+	rb.codec = codecB
+	c.stateMu.Lock()
+	c.codecB = codecB
+	c.audioPT = infoB.PayloadType
+	c.stateMu.Unlock()
+	s.log.Info("call codecs", "call_id", c.id, "a_offer", codecA, "selected", codecB, "transcode", s.mediaTranscode)
 	videoOK := hasVideo && infoB.HasVideo && infoB.VideoPort > 0
-	videoPortA := 0
+	videoPortA, videoRTCPPortA := 0, 0
 	if videoOK {
 		videoPortA = va.port()
+		videoRTCPPortA = va.rtcpPort()
 		s.log.Info("call video", "call_id", c.id, "a_pt", offer.VideoPT, "b_pt", infoB.VideoPT,
 			"a_rtcp_mux", offer.VideoRTCPMux, "b_rtcp_mux", infoB.VideoRTCPMux)
 		// The two SDP answers may use different dynamic H264 payload types.
@@ -538,78 +685,64 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 	} else if va != nil {
 		va.close()
 		vb.close()
+		c.stateMu.Lock()
 		c.videoA, c.videoB = nil, nil
+		c.stateMu.Unlock()
 	}
 	if !secureAudio && infoB.AudioSecure {
-		c.cleanupAttempt()
-		return false, "failed"
+		return c.failAnsweredTarget(dcs, "failed")
 	}
 	if secureAudio {
 		if !infoB.AudioSecure || !infoB.AudioCrypto.OK {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		rbIn, err := parseSRTPKey(infoB.AudioCrypto)
 		if err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		raIn, err := parseSRTPKey(offer.AudioCrypto)
 		if err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		if rb.rx, err = rbIn.context(); err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		if rb.tx, err = bAudioKey.context(); err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		if ra.rx, err = raIn.context(); err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		if ra.tx, err = aAudioKey.context(); err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 	}
 	if !secureVideo && videoOK && infoB.VideoSecure {
-		c.cleanupAttempt()
-		return false, "failed"
+		return c.failAnsweredTarget(dcs, "failed")
 	}
 	if secureVideo && videoOK {
 		if !infoB.VideoSecure || !infoB.VideoCrypto.OK {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		vbIn, err := parseSRTPKey(infoB.VideoCrypto)
 		if err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		vaIn, err := parseSRTPKey(offer.VideoCrypto)
 		if err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		if vb.rx, err = vbIn.context(); err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		if vb.tx, err = bVideoKey.context(); err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		if va.rx, err = vaIn.context(); err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 		if va.tx, err = aVideoKey.context(); err != nil {
-			c.cleanupAttempt()
-			return false, "failed"
+			return c.failAnsweredTarget(dcs, "failed")
 		}
 	}
 	audioCryptoA, videoCryptoA := "", ""
@@ -619,10 +752,9 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 	if secureVideo && videoOK {
 		videoCryptoA = aVideoKey.SDP
 	}
-	sdpA, err := rewriteSDPWithCrypto(answer, ra.port(), videoPortA, s.advertiseHost, audioCryptoA, videoCryptoA)
+	sdpA, err := rewriteSDPWithCrypto(answer, ra.port(), ra.rtcpPort(), videoPortA, videoRTCPPortA, s.advertiseHost, audioCryptoA, videoCryptoA)
 	if err != nil {
-		c.cleanupAttempt()
-		return false, "failed"
+		return c.failAnsweredTarget(dcs, "failed")
 	}
 
 	var tap *mediaTap
@@ -640,11 +772,13 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 	c.stateMu.Lock()
 	c.audioTap = audioTap
 	c.stateMu.Unlock()
-	ra.startWithTap(rb, func(payload []byte, pt uint8) { c.rec.writeA(payload, c.codecA) }, audioTap.push)
-	rb.start(ra, func(payload []byte, pt uint8) { c.rec.writeB(payload, c.codecB) })
+	ra.startWithTap(rb, func(payload []byte, pt uint8) { rec.writeA(payload, codecB) }, audioTap.push)
+	rb.start(ra, func(payload []byte, pt uint8) { rec.writeB(payload, codecB) })
 	if videoOK {
-		va.setPeerRTCP(mediaIPForSource(offer.ConnIP, c.a.InviteRequest.Source()), offer.VideoPort, offer.VideoRTCPPort, offer.VideoRTCPMux)
-		vb.setPeerRTCP(mediaIPForSource(infoB.ConnIP, t.view.Source), infoB.VideoPort, infoB.VideoRTCPPort, infoB.VideoRTCPMux)
+		aVideoIP := mediaIPForSource(mediaConnIP(offer.VideoConnIP, offer.ConnIP), c.a.InviteRequest.Source())
+		bVideoIP := mediaIPForSource(mediaConnIP(infoB.VideoConnIP, infoB.ConnIP), t.view.Source)
+		va.setPeerRTCPHost(aVideoIP, rtcpIPFor(offer.VideoRTCPIP, aVideoIP, c.a.InviteRequest.Source()), offer.VideoPort, offer.VideoRTCPPort, offer.VideoRTCPMux)
+		vb.setPeerRTCPHost(bVideoIP, rtcpIPFor(infoB.VideoRTCPIP, bVideoIP, t.view.Source), infoB.VideoPort, infoB.VideoRTCPPort, infoB.VideoRTCPMux)
 		va.startWithTap(vb, nil, tap.push)
 		vb.start(va, nil)
 	}
@@ -658,9 +792,7 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 			s.log.Warn("answer/ack failed", "call_id", c.id, "error", err)
 		}
 	}()
-	if err := dcs.Ack(c.ctx); err != nil && c.ctx.Err() == nil {
-		s.log.Warn("ack callee failed", "call_id", c.id, "error", err)
-	}
+	go c.watchAck()
 	if c.alarmID != "" {
 		s.alarms.Update(c.alarmID, func(a *store.Alarm) {
 			if a.State == "closed" {
@@ -711,14 +843,53 @@ func (c *call) failureResult(err error, ctx context.Context) string {
 	return "failed"
 }
 
+// watchAck implements RFC 3261 13.3.1.4: if the caller does not ACK the 200
+// within 64*T1, terminate the session instead of leaving both legs up forever.
+func (c *call) watchAck() {
+	timer := time.NewTimer(64 * sip.T1)
+	defer timer.Stop()
+	select {
+	case <-c.ctx.Done():
+		return
+	case <-timer.C:
+	}
+	c.stateMu.RLock()
+	ackAt := c.ackAt
+	c.stateMu.RUnlock()
+	if !ackAt.IsZero() {
+		return
+	}
+	c.server.log.Warn("caller did not ACK 200, terminating", "call_id", c.id)
+	c.hangup(true)
+}
+
+// failAnsweredTarget closes a B-leg dialog that already sent a 2xx response.
+// The caller must ACK the 2xx first; per RFC 3261 section 15 the session is
+// then terminated with BYE instead of leaving the callee retransmitting.
+func (c *call) failAnsweredTarget(dcs *sipgo.DialogClientSession, result string) (bool, string) {
+	// lastCode keeps the B-leg status for the CDR (200 here); bridge only
+	// forwards 3xx-6xx, so this target still produces 480/488 for the caller.
+	if dcs != nil && dcs.InviteResponse != nil && dcs.InviteResponse.IsSuccess() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := dcs.Bye(ctx); err != nil {
+			c.server.log.Warn("b-leg bye failed", "call_id", c.id, "error", err)
+		}
+		cancel()
+	}
+	c.cleanupAttempt()
+	return false, result
+}
+
 func (c *call) cleanupAttempt() {
 	c.stateMu.Lock()
 	b := c.b
 	c.b = nil
 	bID := c.bCallID
 	c.bCallID = ""
-	tap := c.videoTap
-	c.videoTap = nil
+	relayA, relayB, videoA, videoB := c.relayA, c.relayB, c.videoA, c.videoB
+	c.relayA, c.relayB, c.videoA, c.videoB = nil, nil, nil, nil
+	tap, audioTap, rec := c.videoTap, c.audioTap, c.rec
+	c.videoTap, c.audioTap, c.rec = nil, nil, nil
 	c.stateMu.Unlock()
 	if b != nil {
 		_ = b.Close()
@@ -726,35 +897,26 @@ func (c *call) cleanupAttempt() {
 	if bID != "" {
 		c.server.calls.removeID(bID)
 	}
-	if c.relayA != nil {
-		c.relayA.close()
-		c.relayA = nil
+	if relayA != nil {
+		relayA.close()
 	}
-	if c.relayB != nil {
-		c.relayB.close()
-		c.relayB = nil
+	if relayB != nil {
+		relayB.close()
 	}
-	if c.videoA != nil {
-		c.videoA.close()
-		c.videoA = nil
+	if videoA != nil {
+		videoA.close()
 	}
-	if c.videoB != nil {
-		c.videoB.close()
-		c.videoB = nil
+	if videoB != nil {
+		videoB.close()
 	}
 	if tap != nil {
 		tap.close()
 	}
-	c.stateMu.Lock()
-	audioTap := c.audioTap
-	c.audioTap = nil
-	c.stateMu.Unlock()
 	if audioTap != nil {
 		audioTap.close()
 	}
-	if c.rec != nil {
-		_ = c.rec.close()
-		c.rec = nil
+	if rec != nil {
+		_ = rec.close()
 	}
 }
 
@@ -789,41 +951,40 @@ func (c *call) finish(result string) {
 		resultValue := c.result
 		answeredAt := c.answerAt
 		to := c.to
-		tap := c.videoTap
+		relayA, relayB, videoA, videoB := c.relayA, c.relayB, c.videoA, c.videoB
+		tap, audioTap, rec := c.videoTap, c.audioTap, c.rec
+		c.relayA, c.relayB, c.videoA, c.videoB = nil, nil, nil, nil
+		c.videoTap, c.audioTap, c.rec = nil, nil, nil
 		c.stateMu.Unlock()
 		var aRX, aTX, bRX, bTX uint64
-		if c.relayA != nil {
-			aRX, aTX = c.relayA.rxRTP.Load(), c.relayA.txRTP.Load()
+		if relayA != nil {
+			aRX, aTX = relayA.rxRTP.Load(), relayA.txRTP.Load()
 		}
-		if c.relayB != nil {
-			bRX, bTX = c.relayB.rxRTP.Load(), c.relayB.txRTP.Load()
+		if relayB != nil {
+			bRX, bTX = relayB.rxRTP.Load(), relayB.txRTP.Load()
 		}
 		c.server.log.Info("rtp stats", "call_id", c.id, "a_rx", aRX, "a_tx", aTX, "b_rx", bRX, "b_tx", bTX)
-		if c.relayA != nil {
-			c.relayA.close()
+		if relayA != nil {
+			relayA.close()
 		}
-		if c.relayB != nil {
-			c.relayB.close()
+		if relayB != nil {
+			relayB.close()
 		}
-		if c.videoA != nil {
-			c.videoA.close()
+		if videoA != nil {
+			videoA.close()
 		}
-		if c.videoB != nil {
-			c.videoB.close()
+		if videoB != nil {
+			videoB.close()
 		}
 		if tap != nil {
 			tap.close()
 		}
-		c.stateMu.Lock()
-		audioTap := c.audioTap
-		c.audioTap = nil
-		c.stateMu.Unlock()
 		if audioTap != nil {
 			audioTap.close()
 		}
 		recording := ""
-		if c.rec != nil {
-			recording = c.rec.close()
+		if rec != nil {
+			recording = rec.close()
 		}
 		end := time.Now()
 		duration := 0
@@ -880,12 +1041,26 @@ func (c *call) finish(result string) {
 func (s *Server) handleBye(req *sip.Request, tx sip.ServerTransaction) {
 	id := req.CallID().Value()
 	if p := s.conference.byCallID(id); p != nil {
-		_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
+		if p.dss == nil || !dialogMatchesUAS(req, p.dss.ID) {
+			_ = tx.Respond(sip.NewResponseFromRequest(req, 481, "Call/Transaction Does Not Exist", nil))
+			return
+		}
+		if err := p.dss.ReadBye(req, tx); err != nil {
+			s.respondByeError(req, tx, err)
+			return
+		}
 		p.stop(false)
 		return
 	}
 	if ps := s.pagingGet(id); ps != nil {
-		_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
+		if ps.dss == nil || !dialogMatchesUAS(req, ps.dss.ID) {
+			_ = tx.Respond(sip.NewResponseFromRequest(req, 481, "Call/Transaction Does Not Exist", nil))
+			return
+		}
+		if err := ps.dss.ReadBye(req, tx); err != nil {
+			s.respondByeError(req, tx, err)
+			return
+		}
 		ps.stop()
 		return
 	}
@@ -898,75 +1073,121 @@ func (s *Server) handleBye(req *sip.Request, tx sip.ServerTransaction) {
 		return
 	}
 	c.stateMu.RLock()
-	bID := c.bCallID
-	b := c.b
+	a, b := c.a, c.b
 	c.stateMu.RUnlock()
-	switch id {
-	case c.aCallID:
-		if err := c.a.ReadBye(req, tx); err != nil {
-			s.log.Warn("bye from caller", "call_id", c.id, "error", err)
+
+	// RFC 3261 12.2.2: the dialog is identified by Call-ID plus both tags.
+	// A BYE with a stale CSeq is rejected with 500, not silently accepted.
+	if a != nil {
+		if dlgID, err := sip.DialogIDFromRequestUAS(req); err == nil && dlgID == a.ID {
+			if err := a.ReadBye(req, tx); err != nil {
+				s.respondByeError(req, tx, err)
+				return
+			}
+			c.hangup(true)
+			return
 		}
-		c.hangup(true)
-	case bID:
-		if err := b.ReadBye(req, tx); err != nil {
-			s.log.Warn("bye from callee", "call_id", c.id, "error", err)
-		}
-		c.hangup(false)
-	default:
-		_ = tx.Respond(sip.NewResponseFromRequest(req, 481, "Call/Transaction Does Not Exist", nil))
 	}
+	if b != nil {
+		if dlgID, err := sip.DialogIDFromRequestUAC(req); err == nil && dlgID == b.ID {
+			if err := b.ReadBye(req, tx); err != nil {
+				s.respondByeError(req, tx, err)
+				return
+			}
+			c.hangup(false)
+			return
+		}
+	}
+	_ = tx.Respond(sip.NewResponseFromRequest(req, 481, "Call/Transaction Does Not Exist", nil))
+}
+
+func dialogMatchesUAS(req *sip.Request, id string) bool {
+	got, err := sip.DialogIDFromRequestUAS(req)
+	return err == nil && got == id
+}
+
+func (s *Server) respondByeError(req *sip.Request, tx sip.ServerTransaction, err error) {
+	code, reason := 481, "Call/Transaction Does Not Exist"
+	if errors.Is(err, sipgo.ErrDialogInvalidCseq) {
+		code, reason = 500, "Server Internal Error"
+	}
+	s.log.Warn("bye rejected", "call_id", req.CallID().Value(), "code", code, "error", err)
+	_ = tx.Respond(sip.NewResponseFromRequest(req, code, reason, nil))
 }
 
 func (s *Server) handleAck(req *sip.Request, tx sip.ServerTransaction) {
 	id := req.CallID().Value()
 	if p := s.conference.byCallID(id); p != nil {
+		if p.dss == nil || !dialogMatchesUAS(req, p.dss.ID) {
+			return // ACK is never answered; ignore a mismatched dialog.
+		}
 		if err := p.dss.ReadAck(req, tx); err != nil {
 			s.log.Warn("conference ack", "call_id", id, "error", err)
 		}
 		return
 	}
 	if ps := s.pagingGet(id); ps != nil {
+		if ps.dss == nil || !dialogMatchesUAS(req, ps.dss.ID) {
+			return
+		}
 		if err := ps.dss.ReadAck(req, tx); err != nil {
 			s.log.Warn("paging ack", "call_id", id, "error", err)
 		}
 		return
 	}
 	c := s.calls.get(id)
-	if c != nil && id == c.aCallID {
-		if err := c.a.ReadAck(req, tx); err != nil {
+	if c == nil {
+		return
+	}
+	c.stateMu.RLock()
+	a := c.a
+	c.stateMu.RUnlock()
+	if a == nil {
+		return
+	}
+	if got, err := sip.DialogIDFromRequestUAS(req); err == nil && got == a.ID {
+		if err := a.ReadAck(req, tx); err != nil {
 			s.log.Warn("ack from caller", "call_id", c.id, "error", err)
+			return
+		}
+		c.stateMu.Lock()
+		c.ackAt = time.Now()
+		lateCh := c.lateAnswerCh
+		c.stateMu.Unlock()
+		if lateCh != nil {
+			select {
+			case lateCh <- append([]byte(nil), req.Body()...):
+			default:
+			}
 		}
 	}
 }
 
+// handleCancel is only invoked by sipgo when no INVITE server transaction
+// matches the CANCEL. Per RFC 3261 section 9.2 that is a 481 response; a
+// CANCEL for an already-established dialog must not tear it down. CANCELs
+// that do match an in-progress INVITE are handled by the transaction layer,
+// which sends 200 for the CANCEL and 487 for the INVITE.
 func (s *Server) handleCancel(req *sip.Request, tx sip.ServerTransaction) {
-	id := req.CallID().Value()
-	if p := s.conference.byCallID(id); p != nil {
-		_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
-		p.stop(false)
-		return
-	}
-	if ps := s.pagingGet(id); ps != nil {
-		_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
-		go func() {
-			_ = ps.dss.Respond(487, "Request Terminated", nil)
-			ps.stop()
-		}()
-		return
-	}
-	c := s.calls.get(id)
-	_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
-	if c == nil {
-		return
-	}
-	c.cancel()
-	go func() {
-		_ = c.a.Respond(487, "Request Terminated", nil, c.aContactHeader())
-		c.finish("canceled")
-	}()
+	s.log.Info("unmatched cancel", "call_id", req.CallID().Value(), "source", req.Source())
+	_ = tx.Respond(sip.NewResponseFromRequest(req, 481, "Call/Transaction Does Not Exist", nil))
 }
 
 func (s *Server) handleInfo(req *sip.Request, tx sip.ServerTransaction) {
+	if !s.hasSIPDialog(req) {
+		_ = tx.Respond(sip.NewResponseFromRequest(req, 481, "Call/Transaction Does Not Exist", nil))
+		return
+	}
+	if len(req.Body()) > 0 {
+		ct := strings.ToLower(strings.TrimSpace(headerValue(req, "Content-Type")))
+		if ct != "application/dtmf-relay" && ct != "application/dtmf" {
+			res := sip.NewResponseFromRequest(req, 415, "Unsupported Media Type", nil)
+			res.AppendHeader(sip.NewHeader("Accept", "application/dtmf-relay, application/dtmf"))
+			res.AppendHeader(sip.NewHeader("Server", serverName))
+			_ = tx.Respond(res)
+			return
+		}
+	}
 	_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
 }
 
@@ -1183,6 +1404,20 @@ func mediaIPForSource(sdpIP, source string) string {
 	return host
 }
 
+func mediaConnIP(mediaIP, sessionIP string) string {
+	if mediaIP != "" {
+		return mediaIP
+	}
+	return sessionIP
+}
+
+func rtcpIPFor(sdpRTCPIP, mediaIP, source string) string {
+	if sdpRTCPIP == "" {
+		return mediaIP
+	}
+	return mediaIPForSource(sdpRTCPIP, source)
+}
+
 func codecFor(info sdpInfo) string {
 	if info.Codec != "" {
 		return info.Codec
@@ -1196,15 +1431,24 @@ func codecFor(info sdpInfo) string {
 func (s *Server) checkSRTPPolicy(offer sdpInfo) error {
 	switch s.srtpMode {
 	case "required":
-		if !offer.AudioSecure || !offer.AudioCrypto.OK {
+		if !offer.AudioSecure || !offer.AudioCrypto.OK || !supportedSRTPSuite(offer.AudioCrypto.Suite) {
 			return fmt.Errorf("SRTP Required")
 		}
-		if offer.HasVideo && (!offer.VideoSecure || !offer.VideoCrypto.OK) {
+		if offer.HasVideo && offer.VideoPort > 0 && (!offer.VideoSecure || !offer.VideoCrypto.OK || !supportedSRTPSuite(offer.VideoCrypto.Suite)) {
 			return fmt.Errorf("SRTP Required")
 		}
 	case "off":
-		if offer.AudioSecure || (offer.HasVideo && offer.VideoSecure) {
+		if offer.AudioSecure || (offer.HasVideo && offer.VideoPort > 0 && offer.VideoSecure) {
 			return fmt.Errorf("SRTP Disabled")
+		}
+	default:
+		// auto/secure offer: do not let an unsupported suite through and then
+		// fail after the B-leg has already sent 200.
+		if offer.AudioSecure && (!offer.AudioCrypto.OK || !supportedSRTPSuite(offer.AudioCrypto.Suite)) {
+			return fmt.Errorf("SRTP Not Supported")
+		}
+		if offer.HasVideo && offer.VideoPort > 0 && offer.VideoSecure && (!offer.VideoCrypto.OK || !supportedSRTPSuite(offer.VideoCrypto.Suite)) {
+			return fmt.Errorf("SRTP Not Supported")
 		}
 	}
 	return nil

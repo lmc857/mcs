@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,4 +126,15 @@ func TestLivePagingToZone(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatal("paging session did not stop")
+}
+
+func TestPagingSDPRTCPAndDirection(t *testing.T) {
+	sdp := pagingSDP("127.0.0.1", 4000, 4001, "PCMU", 0, "sendonly")
+	info := parseSDP(sdp)
+	if info.AudioPort != 4000 || info.AudioRTCPPort != 4001 {
+		t.Fatalf("audio/rtcp = %d/%d", info.AudioPort, info.AudioRTCPPort)
+	}
+	if !strings.Contains(string(sdp), "a=recvonly") {
+		t.Fatalf("sendonly offer did not get recvonly answer:\n%s", sdp)
+	}
 }
