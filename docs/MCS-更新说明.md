@@ -1,12 +1,35 @@
 # MCS 更新说明
 
-> 当前版本：**0.16.3**
-> 更新日期：2026-11-27
+> 当前版本：**0.16.4**
+> 更新日期：2026-11-30
 > 适用：Windows 服务版、Linux 手动部署、源码部署
 
 本文记录近期已交付的功能、升级注意事项和当前边界。详细操作见
 [用户使用手册](MCS-用户使用手册.pdf)、[部署与运维手册](MCS-使用手册.md)、
 [API 参考](MCS-API参考.md) 和 [架构说明](MCS-架构说明.md)。
+
+## 0.16.4：SIP/RFC 合规修复与视频 relay 缓冲
+
+本次为稳定性和媒体诊断补丁版本。
+
+### SIP / RFC
+
+- 修复 CANCEL 未传播到 B 腿、B 腿 200 后本地校验失败仍向主叫返回空 200；
+- REGISTER 绑定/expires、Digest qop/nc/replay、re-INVITE、BYE/ACK 对话标签校验；
+- SDP：IPv6/多 m=/PT 64–95 拒绝、`a=rtcp` 独立端口、`o=` 版本、`m=audio 0` 保留；
+- SRTP：crypto 套件选择、重放保护、answer tag、会议/寻呼/广播策略；
+- 新增晚 offer（offerless INVITE）支持；
+- 引入 sipgo v1.7.3 本地 fork，修复 CANCEL 200 To-tag 和 CANCEL 空 response panic。
+
+### 媒体
+
+- relay RTP/RTCP socket 收发缓冲提升到 4 MB，降低 H.264 关键帧突发时的发送背压；
+- 新增 `video rtp stats` 与 relay 发送错误计数，便于定位丢包方向；
+- 已确认 MCS 视频 relay 输出侧 `a_rx == b_tx`；设备→MCS 入包丢包仍需网络侧排查。
+
+### 升级
+
+- 覆盖二进制后重启服务；配置和数据库 schema 不需要迁移。
 
 ## 0.16.3：自动补全 RTCP 地址
 

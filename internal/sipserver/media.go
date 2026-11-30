@@ -18,6 +18,8 @@ import (
 )
 
 // relay forwards RTP between the two call legs and taps payloads for recording.
+const relaySocketBuffer = 4 << 20
+
 type relay struct {
 	conn      *net.UDPConn
 	rtcpConn  *net.UDPConn
@@ -35,6 +37,7 @@ type relay struct {
 	txRTP     atomic.Uint64
 	rxRTCP    atomic.Uint64
 	txRTCP    atomic.Uint64
+	txErr     atomic.Uint64
 }
 
 func newRelay() (*relay, error) {
@@ -49,6 +52,13 @@ func newRelay() (*relay, error) {
 	}
 	r := &relay{conn: conn, rtcpConn: rtcpConn}
 	r.outPT.Store(-1)
+	// H.264 key frames arrive as large UDP bursts. The macOS default
+	// SO_SNDBUF (about 9 KB) is too small: a blocked WriteToUDP stalls this
+	// read loop and the kernel then drops inbound audio/video packets.
+	for _, c := range []*net.UDPConn{conn, rtcpConn} {
+		_ = c.SetReadBuffer(relaySocketBuffer)
+		_ = c.SetWriteBuffer(relaySocketBuffer)
+	}
 	return r, nil
 }
 
@@ -316,6 +326,7 @@ func (r *relay) startWithTap(dst *relay, onPayload func([]byte, uint8), onPacket
 				}
 			}
 			if err := dst.send(out); err != nil {
+				dst.txErr.Add(1)
 				continue
 			}
 		}

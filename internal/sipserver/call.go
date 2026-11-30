@@ -964,6 +964,16 @@ func (c *call) finish(result string) {
 			bRX, bTX = relayB.rxRTP.Load(), relayB.txRTP.Load()
 		}
 		c.server.log.Info("rtp stats", "call_id", c.id, "a_rx", aRX, "a_tx", aTX, "b_rx", bRX, "b_tx", bTX)
+		var vaRX, vaTX, vbRX, vbTX, vaErr, vbErr uint64
+		if videoA != nil {
+			vaRX, vaTX, vaErr = videoA.rxRTP.Load(), videoA.txRTP.Load(), videoA.txErr.Load()
+		}
+		if videoB != nil {
+			vbRX, vbTX, vbErr = videoB.rxRTP.Load(), videoB.txRTP.Load(), videoB.txErr.Load()
+		}
+		if videoA != nil || videoB != nil {
+			c.server.log.Info("video rtp stats", "call_id", c.id, "a_rx", vaRX, "a_tx", vaTX, "b_rx", vbRX, "b_tx", vbTX, "a_err", vaErr, "b_err", vbErr)
+		}
 		if relayA != nil {
 			relayA.close()
 		}
