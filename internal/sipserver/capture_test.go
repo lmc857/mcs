@@ -1,10 +1,21 @@
 package sipserver
 
 import (
+	"context"
 	"encoding/binary"
+	"io"
+	"log/slog"
 	"net"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/emiago/sipgo/sip"
+
+	"mcs/internal/config"
+	"mcs/internal/store"
 )
 
 func TestCaptureManagerWritesPCAP(t *testing.T) {
@@ -105,5 +116,118 @@ func TestRelayCaptureHook(t *testing.T) {
 	st := cm.Stop()
 	if st.Packets != 1 {
 		t.Fatalf("captured packets = %d", st.Packets)
+	}
+}
+
+func TestCaptureManagerSIP(t *testing.T) {
+	makeRequest := func() *sip.Request {
+		req := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "1002", Host: "192.0.2.20", Port: 5060})
+		req.AppendHeader(sip.NewHeader("From", "<sip:1001@192.0.2.10>;tag=a"))
+		req.AppendHeader(sip.NewHeader("To", "<sip:1002@192.0.2.20>"))
+		req.AppendHeader(sip.NewHeader("Call-ID", "capture-sip"))
+		req.AppendHeader(sip.NewHeader("CSeq", "1 INVITE"))
+		req.SetSource("192.0.2.10:5060")
+		req.SetDestination("192.0.2.20:5060")
+		return req
+	}
+	for _, network := range []string{"UDP", "TLS"} {
+		cm := newCaptureManager(t.TempDir())
+		if _, err := cm.Start(5, 10); err != nil {
+			t.Fatal(err)
+		}
+		cm.WriteSIP(makeRequest(), true, network, "192.0.2.10:5060", "192.0.2.20:5060")
+		st := cm.Stop()
+		if st.Packets != 1 {
+			t.Fatalf("%s packets=%d", network, st.Packets)
+		}
+		path, err := cm.FilePath(st.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(raw) < 24+16+42 {
+			t.Fatalf("%s pcap too short", network)
+		}
+		pkt := raw[24+16:]
+		if pkt[23] != 17 && pkt[23] != 6 {
+			t.Fatalf("%s proto=%d", network, pkt[23])
+		}
+		offset := 42
+		if pkt[23] == 6 {
+			offset = 54
+		}
+		if !strings.HasPrefix(string(pkt[offset:]), "INVITE ") {
+			t.Fatalf("%s SIP payload = %q", network, pkt[offset:offset+min(32, len(pkt)-offset)])
+		}
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func TestCaptureSIPTransportHook(t *testing.T) {
+	dir := t.TempDir()
+	st := store.New(nil)
+	srv, err := New(st, NewAuthenticator("mcs", "test"), store.NewCDRStore(10), store.NewAlarmStore(10), Options{
+		Domain: "mcs.local", Advertise: "127.0.0.1:25061", SIPUDP: "127.0.0.1:25061", DataDir: dir,
+		Alarm: config.AlarmConfig{Number: "8000"},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = srv.Serve(ctx, "127.0.0.1:25061") }()
+	time.Sleep(150 * time.Millisecond)
+	if _, err := srv.StartCapture(5, 10); err != nil {
+		t.Fatal(err)
+	}
+
+	conn, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 25061})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	local := conn.LocalAddr().(*net.UDPAddr)
+	msg := "OPTIONS sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/UDP 127.0.0.1:" + strconv.Itoa(local.Port) + ";branch=z9hG4bK-capture;rport\r\n" +
+		"From: <sip:test@127.0.0.1>;tag=capture\r\n" +
+		"To: <sip:127.0.0.1>\r\n" +
+		"Call-ID: capture-options\r\n" +
+		"CSeq: 1 OPTIONS\r\n" +
+		"Contact: <sip:test@127.0.0.1:" + strconv.Itoa(local.Port) + ">\r\n" +
+		"Max-Forwards: 70\r\n" +
+		"Content-Length: 0\r\n\r\n"
+	if _, err := conn.Write([]byte(msg)); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 4096)
+	if _, err := conn.Read(buf); err != nil {
+		t.Fatalf("options response: %v", err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	stt := srv.StopCapture()
+	if stt.Packets < 2 {
+		t.Fatalf("captured SIP packets = %d", stt.Packets)
+	}
+	path, err := srv.CaptureFilePath(stt.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "OPTIONS ") || !strings.Contains(string(raw), "SIP/2.0 200") {
+		t.Fatalf("SIP pcap missing request/response")
 	}
 }

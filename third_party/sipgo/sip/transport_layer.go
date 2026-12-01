@@ -45,6 +45,8 @@ type TransportLayer struct {
 	// dnsPreferSRV does always SRV lookup first
 	dnsPreferSRV bool
 	dnsPreferIP  int // 0 - no preference , 1 -ip4, 2 - ip6
+
+	traceHooks []MessageTraceHook
 }
 
 type TransportLayerOption func(l *TransportLayer)
@@ -72,6 +74,16 @@ func WithTransportLayerDNSLookupSRV(preferSRV bool) TransportLayerOption {
 func WithTransportLayerReadFilter(f TransportReadFilter) TransportLayerOption {
 	return func(l *TransportLayer) {
 		l.readFilter = f
+	}
+}
+
+// WithTransportLayerTraceHook registers a SIP message observer. It is called
+// synchronously, so implementations must not block.
+func WithTransportLayerTraceHook(f MessageTraceHook) TransportLayerOption {
+	return func(l *TransportLayer) {
+		if f != nil {
+			l.traceHooks = append(l.traceHooks, f)
+		}
 	}
 }
 
@@ -225,9 +237,14 @@ func (l *TransportLayer) OnMessage(h MessageHandler) {
 
 // handleMessage is transport layer for handling messages
 func (l *TransportLayer) handleMessage(msg Message) {
+	traceMessage(msg, true, msg.Transport())
 	// We have to consider
 	// https://datatracker.ietf.org/doc/html/rfc3261#section-18.2.1 for some message editing
 	// Proxy further to other
+
+	for _, h := range l.traceHooks {
+		h(msg, true, msg.Transport(), msg.Source(), msg.Destination())
+	}
 
 	// 18.1.2 Receiving Responses
 	// States that transport should find transaction and if not, it should still forward message to core
@@ -332,6 +349,9 @@ func (l *TransportLayer) WriteMsg(msg Message) error {
 }
 
 func (l *TransportLayer) WriteMsgTo(msg Message, addr string, network string) error {
+	for _, h := range l.traceHooks {
+		h(msg, false, network, msg.Source(), addr)
+	}
 	/*s
 	// Client sending request, or we are sending responses
 	To consider

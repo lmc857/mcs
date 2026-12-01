@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MCS API
-  version: 0.16.5
+  version: 0.16.6
   description: |
     MCS 报警/对讲/广播服务器当前实现接口。
     启用控制台登录后，除登录、会话、健康检查外均需 Cookie 会话。
@@ -279,7 +279,7 @@ paths:
 
   /api/v1/capture:
     get:
-      summary: 媒体抓包状态和文件列表
+      summary: 网络抓包状态和文件列表
       responses:
         "200":
           description: OK

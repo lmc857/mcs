@@ -117,11 +117,47 @@ type Options struct {
 	WebRTC          config.WebRTCConfig
 }
 
+func captureLocalSIPAddr(network string, opts Options) string {
+	host, port, err := net.SplitHostPort(opts.Advertise)
+	if err != nil || host == "" {
+		host = "0.0.0.0"
+	}
+	if port == "" {
+		port = "5060"
+	}
+	if strings.Contains(strings.ToUpper(network), "TLS") {
+		if _, p, err := net.SplitHostPort(opts.SIPTLS); err == nil && p != "" {
+			port = p
+		}
+	} else if _, p, err := net.SplitHostPort(opts.SIPUDP); err == nil && p != "" {
+		port = p
+	}
+	return net.JoinHostPort(host, port)
+}
+
 func New(st *store.Store, auth *Authenticator, cdr *store.CDRStore, alarms *store.AlarmStore, opts Options, log *slog.Logger) (*Server, error) {
+	captureMgr := newCaptureManager(opts.DataDir)
 	uaOpts := []sipgo.UserAgentOption{sipgo.WithUserAgent(serverName)}
 	if opts.TLSClientConfig != nil {
 		uaOpts = append(uaOpts, sipgo.WithUserAgenTLSConfig(opts.TLSClientConfig))
 	}
+	sip.SetMessageTraceHook(func(msg sip.Message, inbound bool, network, source, destination string) {
+		local := captureLocalSIPAddr(network, opts)
+		if inbound {
+			if destination == "" {
+				destination = local
+			}
+		} else if source == "" {
+			source = local
+		}
+		if source == "" {
+			source = local
+		}
+		if destination == "" {
+			destination = local
+		}
+		captureMgr.WriteSIP(msg, inbound, network, source, destination)
+	})
 	ua, err := sipgo.NewUA(uaOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("sip ua: %w", err)
@@ -171,7 +207,7 @@ func New(st *store.Store, auth *Authenticator, cdr *store.CDRStore, alarms *stor
 			Timeout: time.Duration(opts.TTS.TimeoutS) * time.Second,
 		}, filepath.Join(opts.DataDir, "audio", "tts")),
 		media:     newMediaLibrary(opts.DataDir),
-		capture:   newCaptureManager(opts.DataDir),
+		capture:   captureMgr,
 		schedules: newScheduleStore(opts.DataDir),
 		bc:        newBroadcastManager(),
 		calls:     newCallRegistry(), events: newEventBus(),

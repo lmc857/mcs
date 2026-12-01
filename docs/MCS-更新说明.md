@@ -1,6 +1,6 @@
 # MCS 更新说明
 
-> 当前版本：**0.16.5**
+> 当前版本：**0.16.6**
 > 更新日期：2026-12-01
 > 适用：Windows 服务版、Linux 手动部署、源码部署
 
@@ -8,17 +8,24 @@
 [用户使用手册](MCS-用户使用手册.pdf)、[部署与运维手册](MCS-使用手册.md)、
 [API 参考](MCS-API参考.md) 和 [架构说明](MCS-架构说明.md)。
 
+## 0.16.6：SIP 信令抓包
+
+- 在 sipgo 传输层增加 SIP 消息 hook，抓取所有入站/出站 SIP 请求和响应；
+- 覆盖事务层自动生成的 100/487 等响应；
+- UDP SIP 使用 UDP pcap；TCP/TLS SIP 使用 TCP pcap；TLS 记录解密后的文本；
+- 与 0.16.5 的 RTP/RTCP 抓包共用同一个 pcap 文件；
+- Wireshark 对 TCP/TLS 的 5061 端口可使用 Decode As → SIP。
+
 ## 0.16.5：服务器媒体抓包
 
 - 新增应用层 RTP/RTCP pcap 抓包，不需要 root；
-- 控制台“系统信息”增加“媒体抓包”面板：设置时长/大小、开始/停止、下载；
+- 控制台“系统信息”增加“网络抓包”面板：设置时长/大小、开始/停止、下载；
 - 新增 API：
   - `POST /api/v1/capture/start`
   - `POST /api/v1/capture/stop`
   - `GET /api/v1/capture`
   - `GET /api/v1/capture/files/{name}`
-- 抓包覆盖呼叫 relay 的 RTP/RTCP 双向收发，SRTP 场景记录解密后的明文包；
-- 当前不包含 SIP/TLS 信令；信令抓包仍建议用 tcpdump 或后续单独实现。
+- 抓包覆盖呼叫 relay 的 RTP/RTCP 双向收发，SRTP 场景记录解密后的明文包。
 
 ## 0.16.4：SIP/RFC 合规修复与视频 relay 缓冲
 
