@@ -6,143 +6,439 @@
 <title>MCS · 报警对讲广播</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ctext x='16' y='22' font-size='18' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EM%3C/text%3E%3C/svg%3E">
 <style>
+/* ============================================================
+   MCS 控制台设计系统 · 双主题（浅色 / 深色）
+   视觉语言：靛蓝渐变 · 大圆角卡片 · 柔和投影 · 彩色图标块
+   ============================================================ */
+
 :root{
-  --bg:#f3f6fb; --surface:#ffffff; --surface-2:#f8fafc; --text:#162033; --muted:#6b7a90;
-  --line:#e3e9f2; --brand:#2563eb; --brand-2:#1d4ed8; --brand-soft:#eef4ff;
-  --ok:#16a34a; --warn:#d97706; --danger:#dc2626; --shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.04);
+  /* 画布与表面 */
+  --bg:#eef2fb; --surface:#ffffff; --surface-2:#f5f7fd; --surface-3:#eaeffa;
+  --wafer:rgba(255,255,255,.72);
+  /* 文字 */
+  --text:#0f1b33; --text-2:#34425d; --muted:#66768f; --faint:#94a3ba;
+  /* 线条 */
+  --line:#e5ebf7; --line-2:#d8e1f0; --line-3:#c8d4e8;
+  /* 品牌 */
+  --brand:#4f46e5; --brand-2:#6366f1; --brand-3:#8b5cf6; --brand-ink:#4338ca;
+  --brand-soft:#eef0ff; --brand-soft-2:#e3e7ff;
+  --grad-brand:linear-gradient(135deg,#4f46e5 0%,#6366f1 55%,#8b5cf6 100%);
+  --grad-topbar:linear-gradient(100deg,#4338ca 0%,#4f46e5 48%,#6d5ef0 100%);
+  /* 语义色 */
+  --ok:#059669; --ok-soft:#e7f8f1; --ok-line:#b6ebd6;
+  --warn:#d97706; --warn-soft:#fff5e6; --warn-line:#fcd9a4;
+  --danger:#e11d48; --danger-soft:#fff0f3; --danger-line:#fbc9d4;
+  --sky:#0284c7; --sky-soft:#e6f4fd;
+  /* 效果 */
+  --shadow-xs:0 1px 2px rgba(16,24,40,.05);
+  --shadow-sm:0 1px 2px rgba(16,24,40,.04),0 4px 12px -4px rgba(16,24,40,.08);
+  --shadow:0 2px 6px -1px rgba(16,24,40,.05),0 16px 32px -14px rgba(16,24,40,.16);
+  --shadow-lg:0 32px 64px -24px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.06);
+  --ring:0 0 0 3px rgba(79,70,229,.16);
+  --ring-danger:0 0 0 3px rgba(225,29,72,.14);
+  --radius:16px; --radius-sm:11px; --radius-pill:999px;
+  --sidebar-w:238px; --topbar-h:62px;
+  color-scheme:light;
 }
+
+/* ---------- 深色主题 ---------- */
+html[data-theme="dark"]{
+  --bg:#080d1a; --surface:#101828; --surface-2:#141d30; --surface-3:#1a2440;
+  --wafer:rgba(19,28,46,.72);
+  --text:#e9eefc; --text-2:#c2cee6; --muted:#8b9ab8; --faint:#6b7b98;
+  --line:#1e2a44; --line-2:#27354f; --line-3:#334463;
+  --brand:#818cf8; --brand-2:#6366f1; --brand-3:#a78bfa; --brand-ink:#c7d2fe;
+  --brand-soft:#1a2350; --brand-soft-2:#1f2a5e;
+  --grad-brand:linear-gradient(135deg,#4f46e5 0%,#6366f1 55%,#7c3aed 100%);
+  --grad-topbar:linear-gradient(100deg,#1e1b4b 0%,#312e81 50%,#3b2e73 100%);
+  --ok:#34d399; --ok-soft:#0d2b23; --ok-line:#1d5347;
+  --warn:#fbbf24; --warn-soft:#2b2109; --warn-line:#5c4512;
+  --danger:#fb7185; --danger-soft:#2c1119; --danger-line:#5e2233;
+  --sky:#38bdf8; --sky-soft:#07263a;
+  --shadow-xs:0 1px 2px rgba(0,0,0,.4);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.35),0 6px 16px -8px rgba(0,0,0,.6);
+  --shadow:0 2px 8px rgba(0,0,0,.4),0 20px 40px -20px rgba(0,0,0,.75);
+  --shadow-lg:0 38px 70px -26px rgba(0,0,0,.85),0 2px 10px rgba(0,0,0,.5);
+  --ring:0 0 0 3px rgba(129,140,248,.24);
+  --ring-danger:0 0 0 3px rgba(251,113,133,.2);
+  color-scheme:dark;
+}
+
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
-body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
-button,input,select,textarea{font:inherit}
+body{
+  background:
+    radial-gradient(1100px 520px at 8% -12%,rgba(99,102,241,.10),transparent 62%),
+    radial-gradient(900px 480px at 102% -6%,rgba(139,92,246,.09),transparent 58%),
+    var(--bg);
+  background-attachment:fixed;
+  color:var(--text);
+  font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  transition:background-color .22s ease,color .22s ease;
+}
+button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--brand);text-decoration:none}
 a:hover{text-decoration:underline}
 h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
+::selection{background:rgba(99,102,241,.22)}
+:focus-visible{outline:2px solid var(--brand-2);outline-offset:2px}
 
-.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
-.sidebar{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
-.brand{display:flex;align-items:center;gap:11px;padding:20px 18px 18px}
-.brand-mark{width:34px;height:34px;border-radius:9px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;letter-spacing:.5px}
-.brand strong{display:block;font-size:16px;line-height:1.2}
-.brand span{display:block;color:var(--muted);font-size:11px;margin-top:2px}
-nav{padding:4px 10px;overflow:auto;flex:1}
-.nav-group{color:#9aa8bb;font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin:14px 10px 6px}
-.nav-item{width:100%;display:flex;align-items:center;gap:9px;border:0;background:transparent;color:#46556d;padding:9px 10px;border-radius:8px;cursor:pointer;text-align:left;font-size:13.5px}
-.nav-item:hover{background:var(--surface-2)}
-.nav-item.active{background:var(--brand-soft);color:var(--brand-2);font-weight:600}
-.nav-dot{width:7px;height:7px;border-radius:50%;background:#cbd5e1;flex:0 0 auto}
-.nav-item.active .nav-dot{background:var(--brand)}
-.nav-badge{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#fee2e2;color:#b91c1c;font-size:11px;display:grid;place-items:center;font-weight:700}
+/* 滚动条 */
+*{scrollbar-width:thin;scrollbar-color:var(--line-3) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--line-3);border-radius:99px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--muted);background-clip:content-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* 图标容器 */
+[data-ico]{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:0 0 auto;line-height:0}
+[data-ico]>svg{width:100%;height:100%;display:block}
+
+/* ============================ 顶栏 ============================ */
+.app{min-height:100vh;display:flex;flex-direction:column}
+.topbar{
+  height:var(--topbar-h);flex:0 0 auto;display:flex;align-items:center;gap:18px;
+  padding:0 20px;background:var(--grad-topbar);color:#fff;
+  position:sticky;top:0;z-index:50;
+  box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 8px 24px -12px rgba(49,46,129,.6);
+}
+.topbar::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(600px 120px at 88% -20%,rgba(255,255,255,.18),transparent 70%)}
+.tb-left{display:flex;align-items:center;gap:16px;min-width:0}
+.brand-block{display:flex;align-items:center;gap:11px;min-width:0}
+.brand-mark{
+  width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:0 0 auto;
+  background:linear-gradient(140deg,rgba(255,255,255,.34),rgba(255,255,255,.12));
+  border:1px solid rgba(255,255,255,.34);color:#fff;font-weight:800;font-size:16px;letter-spacing:.5px;
+  box-shadow:0 6px 16px -8px rgba(0,0,0,.5);
+}
+.brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.brand-text strong{font-size:15.5px;font-weight:700;letter-spacing:.01em;white-space:nowrap}
+.brand-text span{font-size:10.5px;color:rgba(255,255,255,.66);letter-spacing:.08em;margin-top:2px;white-space:nowrap}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
+.tb-clock{
+  display:flex;align-items:center;gap:7px;font-size:12px;color:rgba(255,255,255,.82);
+  padding:6px 11px;border-radius:var(--radius-pill);background:rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.14);white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.tb-clock [data-ico]{width:14px;height:14px;opacity:.8}
+.tb-btn{
+  display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;cursor:pointer;
+  border-radius:var(--radius-pill);border:1px solid rgba(255,255,255,.22);
+  background:rgba(255,255,255,.13);color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;
+  transition:background .16s ease,transform .16s ease,border-color .16s ease;
+}
+.tb-btn:hover{background:rgba(255,255,255,.24);border-color:rgba(255,255,255,.4);transform:translateY(-1px)}
+.tb-btn [data-ico]{width:16px;height:16px}
+.tb-btn .badge-dot{width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.28)}
+.tb-ghost{
+  height:32px;padding:0 12px;border-radius:var(--radius-pill);cursor:pointer;font-size:12px;
+  background:transparent;border:1px solid rgba(255,255,255,.24);color:rgba(255,255,255,.9);
+}
+.tb-ghost:hover{background:rgba(255,255,255,.16)}
+.tb-user{display:flex;align-items:center;gap:9px;padding:4px 10px 4px 5px;border-radius:var(--radius-pill);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14)}
+.avatar{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(140deg,#818cf8,#a78bfa);flex:0 0 auto}
+.tb-user-meta{display:flex;flex-direction:column;line-height:1.15}
+.tb-user-meta strong{font-size:12px;font-weight:600;white-space:nowrap}
+.tb-user-meta small{font-size:10px;color:rgba(255,255,255,.6)}
+
+/* 主题分段控件 */
+.seg{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:var(--radius-pill);background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16)}
+.seg button{
+  width:28px;height:26px;border:0;border-radius:var(--radius-pill);background:transparent;color:rgba(255,255,255,.72);
+  cursor:pointer;display:grid;place-items:center;transition:background .16s ease,color .16s ease;
+}
+.seg button [data-ico]{width:15px;height:15px}
+.seg button:hover{color:#fff;background:rgba(255,255,255,.12)}
+.seg button.active{background:#fff;color:#4338ca;box-shadow:0 2px 8px -2px rgba(0,0,0,.35)}
+
+/* ============================ 布局 ============================ */
+.shell{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);flex:1 1 auto;min-height:0}
+.sidebar{
+  background:var(--wafer);backdrop-filter:blur(12px);
+  border-right:1px solid var(--line);
+  display:flex;flex-direction:column;
+  position:sticky;top:var(--topbar-h);height:calc(100vh - var(--topbar-h));
+}
+nav{padding:10px 10px 6px;overflow:auto;flex:1}
+.nav-group{color:var(--faint);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;margin:14px 10px 6px;font-weight:600}
+.nav-group:first-child{margin-top:4px}
+.nav-item{
+  width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;color:var(--text-2);
+  padding:9px 11px;border-radius:10px;cursor:pointer;text-align:left;font-size:13.5px;font-weight:500;
+  transition:background .15s ease,color .15s ease;
+}
+.nav-item [data-ico]{width:17px;height:17px;color:var(--faint);transition:color .15s ease}
+.nav-item:hover{background:var(--surface-2);color:var(--text)}
+.nav-item:hover [data-ico]{color:var(--brand-2)}
+.nav-item.active{
+  background:linear-gradient(100deg,var(--brand-soft),var(--brand-soft-2));
+  color:var(--brand-ink);font-weight:650;
+  box-shadow:inset 0 0 0 1px rgba(99,102,241,.16);
+}
+.nav-item.active [data-ico]{color:var(--brand)}
+.nav-badge{
+  margin-left:auto;min-width:19px;height:19px;padding:0 6px;border-radius:var(--radius-pill);
+  background:var(--danger);color:#fff;font-size:11px;display:grid;place-items:center;font-weight:700;
+  box-shadow:0 4px 10px -4px rgba(225,29,72,.7);
+}
 .nav-badge:empty{display:none}
-.sidebar-foot{border-top:1px solid var(--line);padding:12px 18px;color:#9aa8bb;font-size:11px}
-.mobile-nav{display:none;margin:0 14px 12px;width:calc(100% - 28px);background:#fff}
+.sidebar-foot{
+  border-top:1px solid var(--line);padding:12px 16px;color:var(--faint);font-size:11px;
+  display:flex;align-items:center;gap:7px;line-height:1.4;
+}
+.mobile-nav{display:none;margin:0 12px 12px;width:calc(100% - 24px)}
 .main{min-width:0;display:flex;flex-direction:column}
-.topbar{height:72px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;position:sticky;top:0;z-index:20;gap:12px}
-.topbar h1{font-size:19px;font-weight:700;letter-spacing:-.01em}
-.topbar .sub{color:var(--muted);font-size:12px;margin-top:2px}
-.top-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.version-chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:#f8fafc;color:#475569;border-radius:999px;padding:4px 9px;font-size:11px;white-space:nowrap}
-.live{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}
-.pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(22,163,74,.12)}
-.content{padding:24px 28px 40px;max-width:1500px;width:100%;margin:0 auto}
-.tab-panel{display:none}
-.tab-panel.active{display:block;animation:fade .18s ease}
-@keyframes fade{from{opacity:.4;transform:translateY(2px)}to{opacity:1;transform:none}}
 
-.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 17px;box-shadow:var(--shadow)}
-.card .k{color:var(--muted);font-size:12px;display:flex;align-items:center;justify-content:space-between}
-.card .v{font-size:28px;font-weight:700;letter-spacing:-.02em;margin-top:6px;line-height:1.1}
-.card .v.ok{color:var(--ok)}
-.card .v.warn{color:var(--warn)}
+/* 页头 */
+.pagehead{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  padding:22px 26px 0;
+}
+.pagehead h1{
+  font-size:21px;font-weight:750;letter-spacing:-.015em;display:flex;align-items:center;gap:10px;
+}
+.pagehead h1::before{
+  content:"";width:4px;height:19px;border-radius:3px;background:var(--grad-brand);
+  box-shadow:0 3px 8px -2px rgba(99,102,241,.6);flex:0 0 auto;
+}
+.pagehead .sub{color:var(--muted);font-size:12.5px;margin-top:5px;padding-left:14px}
+.top-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.content{padding:18px 26px 44px;max-width:1560px;width:100%;margin:0 auto}
+.tab-panel{display:none}
+.tab-panel.active{display:block;animation:rise .22s ease}
+@keyframes rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+/* ============================ 通用控件 ============================ */
+.version-chip,.chip{
+  display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--surface);
+  color:var(--text-2);border-radius:var(--radius-pill);padding:5px 11px;font-size:11.5px;white-space:nowrap;font-weight:500;
+  box-shadow:var(--shadow-xs);
+}
+.chip-soft{background:var(--brand-soft);border-color:transparent;color:var(--brand-ink);box-shadow:none}
+.live{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;white-space:nowrap}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(5,150,105,.16);animation:pulse 2.4s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(5,150,105,.16)}50%{box-shadow:0 0 0 6px rgba(5,150,105,.06)}}
+.hint{color:var(--muted);font-size:12px}
 .sub{color:var(--muted);font-size:12px}
-.grid-2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:16px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);margin-bottom:16px;overflow:hidden}
-.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 17px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#fff,#fbfcff)}
-.panel-head h2{font-size:14px;font-weight:700}
-.panel-head .hint{color:var(--muted);font-size:12px;font-weight:400}
-.panel-body{padding:16px 17px}
-.empty{text-align:center;color:#93a1b5;padding:26px 12px!important;font-size:13px}
-table{width:100%;border-collapse:collapse}
-th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #eef2f7;vertical-align:middle;font-size:13px}
-th{color:#7b8aa0;font-size:11.5px;font-weight:600;background:#fbfcfe;letter-spacing:.02em;white-space:nowrap}
-tr:last-child td{border-bottom:0}
-tbody tr:hover{background:#fafcff}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
 .ext{font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
-.badge{color:#5b6b82;font-size:11.5px;background:#f1f5f9;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.badge{
+  color:var(--text-2);font-size:11.5px;background:var(--surface-3);border:1px solid transparent;
+  border-radius:7px;padding:2px 7px;white-space:nowrap;
+}
+/* 表格里 .badge 只做文字，避免整格上色 */
+td.badge{background:transparent;border:0;border-radius:0;padding:11px 14px;color:var(--text-2);font-size:12.5px}
+td.badge:first-child{padding-left:18px}
+td.badge:last-child{padding-right:18px}
+.table-compact th,.table-compact td{padding:9px 14px;font-size:12.5px}
+.table-compact td.badge{padding:9px 14px}
+.table-compact td:first-child,.table-compact th:first-child{padding-left:18px}
+.table-compact td:last-child,.table-compact th:last-child{padding-right:18px}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
-.dot.on{background:var(--ok)} .dot.off{background:#b8c3d3}
-.alert{border:1px solid #fecaca;background:#fff1f2;color:#b91c1c;border-radius:9px;padding:10px 12px;margin-bottom:14px;font-size:13px}
-.hint{color:var(--muted);font-size:12px}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(5,150,105,.12)}
+.dot.off{background:var(--faint)}
+.alert{
+  border:1px solid var(--danger-line);background:var(--danger-soft);color:var(--danger);
+  border-radius:var(--radius-sm);padding:11px 13px;margin-bottom:14px;font-size:13px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--line);background:#fff;color:#344256;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:13px;white-space:nowrap}
-.btn:hover{border-color:#cbd7e8;background:#f8fbff}
-.btn-primary{background:var(--brand);border-color:var(--brand);color:#fff}
-.btn-primary:hover{background:var(--brand-2);border-color:var(--brand-2)}
-.btn-danger{background:#fff;border-color:#fecaca;color:#b91c1c}
-.btn-danger:hover{background:#fff5f5}
-.btn-sm{padding:4px 8px;font-size:12px}
-.test-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:#fff;color:#344256;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px}
-.test-btn:hover{background:#f8fbff;border-color:#cbd7e8}
-.link{font-size:12px;margin-right:6px}
+/* 按钮 */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;
+  border:1px solid var(--line-2);background:var(--surface);color:var(--text-2);
+  border-radius:10px;padding:8px 13px;font-size:13px;white-space:nowrap;font-weight:550;
+  transition:background .15s ease,border-color .15s ease,transform .15s ease,box-shadow .15s ease,color .15s;
+}
+.btn [data-ico]{width:15px;height:15px}
+.btn:hover{border-color:var(--line-3);background:var(--surface-2);color:var(--text);transform:translateY(-1px);box-shadow:var(--shadow-xs)}
+.btn:active{transform:none}
+.btn-primary{
+  background:var(--grad-brand);border-color:transparent;color:#fff;
+  box-shadow:0 8px 18px -8px rgba(79,70,229,.7),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.btn-primary:hover{background:var(--grad-brand);filter:brightness(1.06);color:#fff;box-shadow:0 12px 24px -10px rgba(79,70,229,.8)}
+.btn-danger{background:var(--danger-soft);border-color:var(--danger-line);color:var(--danger)}
+.btn-danger:hover{background:var(--danger-soft);border-color:var(--danger);color:var(--danger);box-shadow:0 0 0 3px rgba(225,29,72,.1)}
+.btn-sm{padding:5px 10px;font-size:12px;border-radius:9px}
+.test-btn{
+  display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line-2);background:var(--surface);
+  color:var(--text-2);border-radius:8px;padding:4px 9px;cursor:pointer;font-size:12px;font-weight:500;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.test-btn:hover{background:var(--brand-soft);border-color:var(--brand-soft-2);color:var(--brand-ink)}
+.link{font-size:12px;margin-right:6px;font-weight:600}
+.icon-btn{
+  width:30px;height:30px;display:grid;place-items:center;cursor:pointer;border-radius:9px;
+  border:1px solid transparent;background:transparent;color:var(--muted);transition:background .15s,color .15s;
+}
+.icon-btn:hover{background:var(--surface-3);color:var(--text)}
+.icon-btn [data-ico]{width:16px;height:16px}
 
-.form{display:flex;gap:9px;flex-wrap:wrap;align-items:center;padding:0 17px 14px}
+/* 表单 */
+.form{display:flex;gap:9px;flex-wrap:wrap;align-items:center;padding:0 18px 14px}
 .form.stacked{align-items:stretch;flex-direction:column}
 .form.stacked input,.form.stacked button{flex:0 0 auto;width:100%}
-input[type=text],input[type=password],select,textarea{background:#fff;border:1px solid #d9e2ef;color:var(--text);border-radius:8px;padding:8px 10px;font-size:13px;outline:none;min-height:36px}
-input[type=text]:focus,input[type=password]:focus,select:focus,textarea:focus{border-color:#93b4f7;box-shadow:0 0 0 3px #eaf1ff}
-textarea{width:100%;min-height:84px;resize:vertical;line-height:1.6}
-.form input[type=text],.form input[type=password]{flex:0 1 150px}
-.form .wide{flex:1 1 260px}
-.form-note{color:var(--muted);font-size:12px;padding:0 17px 14px}
-.field{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:12px;min-width:130px}
-.form .field input[type=text],.form .field input[type=password],.form .field select{flex:0 0 auto;width:100%;height:36px;min-height:36px}
-textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
+input[type=text],input[type=password],input[type=number],input[type=file],select,textarea{
+  background:var(--surface);border:1px solid var(--line-2);color:var(--text);
+  border-radius:10px;padding:8px 11px;font-size:13px;outline:none;min-height:38px;
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+input[type=file]{padding:6px 9px;font-size:12px;color:var(--muted)}
+input::placeholder,textarea::placeholder{color:var(--faint)}
+input:hover,select:hover,textarea:hover{border-color:var(--line-3)}
+input:focus,select:focus,textarea:focus{border-color:var(--brand-2);box-shadow:var(--ring)}
+input[type=checkbox]{accent-color:var(--brand);width:15px;height:15px;vertical-align:-2px;margin-right:5px}
+select{appearance:none;padding-right:30px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b9ab8' stroke-width='2' stroke-linecap='round'><path d='M6 9l6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 9px center;background-size:14px}
+textarea{width:100%;min-height:86px;resize:vertical;line-height:1.6}
+.form input[type=text],.form input[type=password],.form input[type=number]{flex:0 1 150px}
+.form .wide{flex:1 1 270px}
+.form-note{color:var(--muted);font-size:11.5px;line-height:1.7;padding:0 18px 14px}
+.field{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:11.5px;min-width:132px;font-weight:500}
+.form .field input[type=text],.form .field input[type=password],.form .field input[type=number],.form .field select{flex:0 0 auto;width:100%;height:38px;min-height:38px}
+textarea.bc-text{margin:0 18px 12px;width:calc(100% - 36px)}
 .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.quick .btn{justify-content:flex-start;padding:13px 14px;font-size:13px}
-.kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px 12px;font-size:13px}
-.kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:600}
+.quick .btn{justify-content:flex-start;padding:14px 15px;font-size:13px;border-radius:12px}
+.kv{display:grid;grid-template-columns:118px minmax(0,1fr);gap:9px 14px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-weight:600;word-break:break-word}
 .section-title{font-size:13px;font-weight:700;margin:2px 0 10px}
-.section-desc{color:var(--muted);font-size:12px;margin:-4px 0 12px}
-.stat-inline{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:12px}
-.stat-inline strong{color:var(--text);font-size:15px;margin-left:4px}
+.section-desc{color:var(--muted);font-size:12px;line-height:1.75;margin:-4px 0 12px}
+.stat-inline{display:flex;gap:20px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+.stat-inline strong{color:var(--text);font-size:15px;margin-left:5px;font-variant-numeric:tabular-nums}
 
-.modal{position:fixed;inset:0;background:rgba(15,23,42,.42);display:grid;place-items:center;z-index:80;padding:18px}
-.modal-card{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px rgba(15,23,42,.22);width:min(760px,94vw);padding:16px;max-height:92vh;overflow:auto}
-.modal-card.login{width:min(380px,94vw);padding:20px}
-.modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
-.login h2{font-size:17px;margin-bottom:4px}
-.login .form.stacked input{flex:0 0 38px;height:38px;min-height:38px}
-.login .desc{color:var(--muted);font-size:12px;margin-bottom:14px}
-#video-el{width:100%;aspect-ratio:16/9;background:#000;border-radius:9px;display:block}
-.alarm-banner{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:90;background:#fff1f2;border:1px solid #fecaca;color:#991b1b;border-radius:11px;padding:10px 14px;display:flex;align-items:center;gap:16px;box-shadow:0 12px 30px rgba(153,27,27,.16);font-size:13px;max-width:min(760px,94vw)}
-.alarm-banner button{border:1px solid #fecaca;background:#fff;color:#991b1b;border-radius:7px;padding:4px 9px;cursor:pointer}
+/* 开关 */
+.sw{display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-size:12.5px;color:var(--text-2);user-select:none}
+.sw input{position:absolute;opacity:0;width:0;height:0}
+.sw .track{width:38px;height:22px;border-radius:99px;background:var(--line-3);position:relative;transition:background .18s ease;flex:0 0 auto}
+.sw .track::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s cubic-bezier(.4,0,.2,1)}
+.sw input:checked+.track{background:var(--grad-brand)}
+.sw input:checked+.track::after{transform:translateX(16px)}
+.sw input:focus-visible+.track{box-shadow:var(--ring)}
+
+/* ============================ 统计卡 ============================ */
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:18px}
+.card{
+  position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:17px 18px 15px;box-shadow:var(--shadow-sm);overflow:hidden;
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
+}
+.card::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;background:radial-gradient(220px 110px at 100% 0%,var(--card-tint,transparent),transparent 72%)}
+.card:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:var(--line-2)}
+.card-top{display:flex;align-items:center;gap:13px;position:relative}
+.icon-tile{
+  width:46px;height:46px;border-radius:13px;display:grid;place-items:center;color:#fff;flex:0 0 auto;
+  background:var(--grad-brand);box-shadow:0 10px 20px -10px rgba(79,70,229,.75);
+}
+.icon-tile [data-ico],.icon-tile>svg{width:23px;height:23px}
+.icon-tile.sm{width:34px;height:34px;border-radius:10px}
+.icon-tile.sm [data-ico],.icon-tile.sm>svg{width:18px;height:18px}
+.icon-tile.xs{width:28px;height:28px;border-radius:9px}
+.icon-tile.xs [data-ico],.icon-tile.xs>svg{width:15px;height:15px}
+.tile-indigo{background:linear-gradient(140deg,#4f46e5,#7c6cf6);box-shadow:0 10px 20px -10px rgba(79,70,229,.85)}
+.tile-emerald{background:linear-gradient(140deg,#059669,#22c55e);box-shadow:0 10px 20px -10px rgba(5,150,105,.85)}
+.tile-amber{background:linear-gradient(140deg,#d97706,#f59e0b);box-shadow:0 10px 20px -10px rgba(217,119,6,.85)}
+.tile-rose{background:linear-gradient(140deg,#e11d48,#f43f5e);box-shadow:0 10px 20px -10px rgba(225,29,72,.85)}
+.tile-violet{background:linear-gradient(140deg,#7c3aed,#a855f7);box-shadow:0 10px 20px -10px rgba(124,58,237,.85)}
+.tile-sky{background:linear-gradient(140deg,#0284c7,#38bdf8);box-shadow:0 10px 20px -10px rgba(2,132,199,.85)}
+.tile-slate{background:linear-gradient(140deg,#475569,#64748b);box-shadow:0 10px 20px -10px rgba(71,85,105,.8)}
+.card-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.card .k{color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap}
+.card .v{
+  font-size:29px;font-weight:750;letter-spacing:-.025em;line-height:1.15;
+  font-variant-numeric:tabular-nums;color:var(--text);
+}
+.card .v.ok{color:var(--ok)} .card .v.warn{color:var(--warn)} .card .v.danger{color:var(--danger)}
+.card-foot{display:flex;align-items:center;gap:12px;margin-top:13px;font-size:11.5px;color:var(--muted);flex-wrap:wrap;position:relative}
+.card-foot b{color:var(--text-2);font-weight:650;font-variant-numeric:tabular-nums}
+.card-foot .pct{margin-left:auto;font-weight:700;color:var(--brand-ink);font-variant-numeric:tabular-nums}
+.meter{margin-top:9px;height:4px;border-radius:99px;background:var(--surface-3);overflow:hidden;position:relative}
+.meter i{display:block;height:100%;border-radius:99px;background:var(--grad-brand);transition:width .5s cubic-bezier(.4,0,.2,1)}
+.meter.green i{background:linear-gradient(90deg,#059669,#34d399)}
+.meter.amber i{background:linear-gradient(90deg,#d97706,#fbbf24)}
+.meter.rose i{background:linear-gradient(90deg,#e11d48,#fb7185)}
+
+/* ============================ 面板 ============================ */
+.grid-2{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,.72fr);gap:16px}
 .two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.panel{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow-sm);margin-bottom:16px;overflow:hidden;
+}
+.panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px 18px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,var(--surface),var(--surface-2));
+}
+.panel-head h2{font-size:14px;font-weight:700;display:flex;align-items:center;gap:9px;letter-spacing:-.005em}
+.panel-head h2 .icon-tile{flex:0 0 auto}
+.panel-head .hint{color:var(--muted);font-size:11.5px;font-weight:400}
+.panel-body{padding:16px 18px}
+.pill-btn{
+  display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:var(--radius-pill);cursor:pointer;
+  border:1px solid var(--line-2);background:var(--surface);color:var(--brand-ink);font-size:12px;font-weight:600;
+  transition:background .15s,border-color .15s,color .15s,transform .15s;
+}
+.pill-btn:hover{background:var(--brand-soft);border-color:var(--brand-soft-2);transform:translateY(-1px)}
+.pill-btn [data-ico]{width:13px;height:13px}
+.empty{text-align:center;color:var(--faint);padding:30px 12px!important;font-size:12.5px}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle;font-size:13px}
+th{
+  color:var(--muted);font-size:11px;font-weight:600;background:var(--surface-2);
+  letter-spacing:.06em;white-space:nowrap;text-transform:uppercase;
+}
+th:first-child,td:first-child{padding-left:18px}
+th:last-child,td:last-child{padding-right:18px}
+tr:last-child td{border-bottom:0}
+tbody tr{transition:background .13s ease}
+tbody tr:hover{background:var(--surface-2)}
+td .test-btn{vertical-align:middle}
+.table-wrap{overflow-x:auto}
+
+/* ============================ 弹窗 ============================ */
+.modal{position:fixed;inset:0;background:rgba(9,14,30,.52);backdrop-filter:blur(6px);display:grid;place-items:center;z-index:90;padding:18px;animation:fadeIn .16s ease}
+#assist-settings{z-index:97}
+#assist-settings .modal-card{padding:20px}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:18px;
+  box-shadow:var(--shadow-lg);width:min(760px,94vw);padding:18px;max-height:92vh;overflow:auto;
+  animation:popIn .18s cubic-bezier(.2,.9,.3,1.2);
+}
+@keyframes popIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+.modal-card.login{width:min(420px,94vw);padding:24px}
+.modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.modal-head strong{font-size:15px;font-weight:700}
+.login h2{font-size:19px;margin-bottom:5px;font-weight:750;letter-spacing:-.01em}
+.login .form.stacked input{flex:0 0 40px;height:40px;min-height:40px}
+.login .desc{color:var(--muted);font-size:12px;margin-bottom:16px;line-height:1.6}
+#video-el{width:100%;aspect-ratio:16/9;background:#05070d;border-radius:12px;display:block}
+video#conf-webrtc-video{background:#05070d}
+
+/* 报警横幅 */
+.alarm-banner{
+  position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:96;
+  background:linear-gradient(120deg,#e11d48,#f43f5e);border:1px solid rgba(255,255,255,.22);
+  color:#fff;border-radius:14px;padding:11px 16px;display:flex;align-items:center;gap:16px;
+  box-shadow:0 24px 48px -18px rgba(225,29,72,.65);font-size:13px;max-width:min(760px,94vw);
+  animation:dropIn .22s ease;
+}
+@keyframes dropIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+.alarm-banner strong{font-weight:700}
+.alarm-banner button{border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.16);color:#fff;border-radius:8px;padding:5px 11px;cursor:pointer;font-size:12px;font-weight:600}
+.alarm-banner button:hover{background:rgba(255,255,255,.3)}
 .settings-block{max-width:1100px}
-@media (max-width:1000px){
-  .shell{grid-template-columns:1fr}
-  .sidebar{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
-  .brand{padding:14px 16px}
-  nav{display:none}
-  .mobile-nav{display:block}
-  .nav-group{display:none}
-  .nav-item{width:auto;flex:0 0 auto;padding:7px 10px;white-space:nowrap}
-  .sidebar-foot{display:none}
-  .topbar{padding:0 16px;height:auto;min-height:64px}
-  .content{padding:16px}
-  .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .grid-2,.two-col{grid-template-columns:1fr}
+
+/* ============================ 日志 ============================ */
+.log-view{
+  height:62vh;min-height:320px;overflow:auto;margin:0 18px 16px;
+  background:linear-gradient(180deg,#0a1120,#080d18);border:1px solid #1d2b45;border-radius:12px;
+  padding:10px 13px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#c9d6e8;
 }
-@media (max-width:560px){
-  .cards{grid-template-columns:1fr}
-  .topbar{align-items:flex-start;flex-direction:column;padding-top:12px;padding-bottom:12px}
-  .top-actions{width:100%}
-  .panel{overflow-x:auto}
-  table{min-width:620px}
-}
-.log-view{height:64vh;min-height:320px;overflow:auto;margin:0 17px 16px;background:#0b1220;border:1px solid #1b2b42;border-radius:10px;padding:8px 12px;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#c9d6e8}
 .log-line{display:flex;flex-wrap:wrap;align-items:flex-start;gap:3px 9px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.045);white-space:normal;word-break:normal}
 .log-time{color:#6f86a6;flex:0 0 92px;white-space:nowrap}
 .log-level{flex:0 0 44px;font-weight:700}
@@ -153,18 +449,323 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
 .log-DEBUG .log-level{color:#8b9bb4}.log-INFO .log-level{color:#5cc8ff}
 .log-WARN .log-level{color:#f4c95d}.log-ERROR .log-level{color:#ff7b8a}
 .log-empty{color:#6f86a6;padding:16px 4px}
+
+/* ============================ 智能助手浮标 ============================ */
+.assist-fab{
+  position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:60;
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  padding:14px 9px;border:0;border-radius:16px 0 0 16px;cursor:pointer;
+  background:linear-gradient(200deg,#6366f1,#4f46e5 60%,#7c3aed);color:#fff;
+  box-shadow:-8px 12px 32px -12px rgba(79,70,229,.85),0 0 0 1px rgba(255,255,255,.14) inset;
+  transition:transform .2s cubic-bezier(.2,.8,.3,1.1),box-shadow .2s;
+}
+.assist-fab:hover{transform:translateY(-50%) translateX(-3px);box-shadow:-12px 16px 36px -10px rgba(79,70,229,.9)}
+.assist-fab [data-ico]{width:19px;height:19px}
+.assist-fab-label{writing-mode:vertical-rl;letter-spacing:.16em;font-size:11.5px;font-weight:650}
+.assist-fab .badge-dot{width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.3)}
+
+/* ============================ 智能助手面板 ============================ */
+.assist{
+  position:fixed;z-index:92;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(1010px,95vw);height:min(706px,90vh);display:grid;grid-template-columns:236px minmax(0,1fr);
+  background:var(--surface);border:1px solid var(--line);border-radius:20px;overflow:hidden;
+  box-shadow:var(--shadow-lg);animation:popIn .2s cubic-bezier(.2,.9,.3,1.15);
+}
+.assist-mask{position:fixed;inset:0;background:rgba(9,14,30,.5);backdrop-filter:blur(5px);z-index:91;animation:fadeIn .16s ease}
+.assist-side{
+  background:var(--surface-2);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;min-height:0;padding:16px 12px 10px;
+}
+.assist-side-head{display:flex;align-items:center;gap:10px;padding:0 4px 14px}
+.assist-side-head strong{font-size:13.5px;display:block;line-height:1.2}
+.assist-side-head small{font-size:10.5px;color:var(--muted);letter-spacing:.04em}
+.assist-search{
+  display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--line-2);margin-bottom:9px;
+}
+.assist-search [data-ico]{width:14px;height:14px;color:var(--faint)}
+.assist-search input{border:0;background:transparent;padding:0;min-height:0;height:20px;font-size:12.5px;width:100%;outline:none;box-shadow:none!important}
+.assist-new{width:100%;margin-bottom:12px;border-radius:10px!important;padding:8px!important;font-size:12.5px!important}
+.assist-sess-head{display:flex;align-items:center;gap:7px;color:var(--faint);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;padding:2px 6px 7px;font-weight:600}
+.assist-session-list{flex:1 1 auto;overflow:auto;display:flex;flex-direction:column;gap:3px;min-height:0}
+.assist-sess{
+  display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:9px;cursor:pointer;
+  color:var(--text-2);font-size:12.5px;border:1px solid transparent;transition:background .14s,border-color .14s;
+}
+.assist-sess:hover{background:var(--surface)}
+.assist-sess.active{background:var(--surface);border-color:var(--line-2);box-shadow:var(--shadow-xs);color:var(--text);font-weight:600}
+.assist-sess .t{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.assist-sess .d{color:var(--faint);font-size:10.5px;flex:0 0 auto}
+.assist-sess .del{opacity:0;color:var(--faint);border:0;background:transparent;cursor:pointer;padding:0 2px;line-height:0;transition:opacity .14s,color .14s}
+.assist-sess:hover .del{opacity:1}
+.assist-sess .del:hover{color:var(--danger)}
+.assist-sess .del [data-ico]{width:13px;height:13px}
+.assist-side-foot{display:flex;align-items:center;gap:7px;color:var(--faint);font-size:10.5px;border-top:1px solid var(--line);padding:9px 4px 0;margin-top:8px}
+.assist-side-foot .spacer{margin-left:auto}
+.assist-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface)}
+.assist-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 16px;border-bottom:1px solid var(--line);flex:0 0 auto;
+}
+.assist-head-title{display:flex;align-items:center;gap:9px;min-width:0}
+.assist-head-title strong{font-size:13.5px;display:block;line-height:1.25}
+.assist-head-title small{font-size:11px;color:var(--muted)}
+.assist-head-actions{display:flex;align-items:center;gap:5px}
+.assist-thread{flex:1 1 auto;overflow:auto;padding:18px 18px 8px;display:flex;flex-direction:column;gap:14px;min-height:0}
+.assist-msg{display:flex;gap:10px;max-width:100%;animation:rise .2s ease}
+.assist-msg .av{
+  width:30px;height:30px;border-radius:10px;flex:0 0 auto;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(140deg,#6366f1,#8b5cf6);box-shadow:0 6px 14px -8px rgba(99,102,241,.9);
+}
+.assist-msg .av [data-ico]{width:16px;height:16px}
+.assist-bubble{
+  background:var(--surface-2);border:1px solid var(--line);border-radius:4px 14px 14px 14px;
+  padding:11px 13px;font-size:13px;line-height:1.72;max-width:760px;min-width:0;
+  box-shadow:var(--shadow-xs);position:relative;
+}
+.assist-msg.user{flex-direction:row-reverse}
+.assist-msg.user .av{background:linear-gradient(140deg,#4f46e5,#7c3aed)}
+.assist-msg.user .assist-bubble{
+  background:linear-gradient(135deg,rgba(99,102,241,.12),rgba(139,92,246,.10));
+  border-color:rgba(99,102,241,.24);border-radius:14px 4px 14px 14px;color:var(--text);
+}
+.assist-bubble p{margin:0 0 8px}
+.assist-bubble p:last-child{margin-bottom:0}
+.assist-bubble ul{margin:4px 0 8px;padding-left:19px}
+.assist-bubble li{margin:3px 0}
+.assist-bubble code{background:var(--surface-3);border-radius:5px;padding:1px 5px;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.assist-bubble pre{background:#0a1120;color:#c9d6e8;border-radius:9px;padding:10px 12px;overflow:auto;font-size:11.5px;margin:6px 0;border:1px solid #1d2b45}
+.assist-bubble pre code{background:transparent;padding:0;color:inherit}
+.assist-bubble strong{font-weight:700}
+.assist-bubble a{text-decoration:underline}
+.assist-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.assist-act{
+  display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line-2);background:var(--surface);
+  color:var(--brand-ink);border-radius:var(--radius-pill);padding:4px 11px;font-size:11.5px;cursor:pointer;font-weight:600;
+  transition:background .15s,border-color .15s,transform .15s;
+}
+.assist-act:hover{background:var(--brand-soft);border-color:var(--brand-soft-2);transform:translateY(-1px)}
+.assist-act [data-ico]{width:12px;height:12px}
+.assist-copy{
+  position:absolute;top:-9px;right:8px;opacity:0;border:1px solid var(--line-2);background:var(--surface);
+  color:var(--muted);border-radius:7px;padding:2px 7px;font-size:10.5px;cursor:pointer;transition:opacity .15s;box-shadow:var(--shadow-xs);
+}
+.assist-msg:hover .assist-copy{opacity:1}
+.assist-typing{display:inline-flex;gap:4px;align-items:center;height:16px}
+.assist-typing i{width:5px;height:5px;border-radius:50%;background:var(--brand-2);animation:bounce 1.1s infinite}
+.assist-typing i:nth-child(2){animation-delay:.15s}
+.assist-typing i:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+.assist-err{color:var(--danger);font-size:12px}
+.assist-quick{display:flex;gap:7px;flex-wrap:wrap;padding:4px 18px 10px;flex:0 0 auto}
+.assist-quick .chip{font-size:11.5px;cursor:pointer;box-shadow:none;background:var(--surface-2)}
+.assist-quick .chip:hover{background:var(--brand-soft);border-color:var(--brand-soft-2);color:var(--brand-ink)}
+.assist-compose{padding:0 16px 14px;flex:0 0 auto}
+.assist-box{
+  border:1px solid var(--line-2);border-radius:14px;background:var(--surface-2);
+  padding:10px 11px 7px;transition:border-color .15s,box-shadow .15s,background .15s;
+}
+.assist-box:focus-within{border-color:var(--brand-2);box-shadow:0 0 0 2px rgba(99,102,241,.14);background:var(--surface)}
+.assist-box textarea:focus{outline:none!important}
+.assist-box textarea{
+  border:0;background:transparent;padding:0;min-height:46px;max-height:150px;resize:none;font-size:13px;
+  box-shadow:none!important;outline:none!important;width:100%;line-height:1.6;
+}
+.assist-bar{display:flex;align-items:center;gap:9px;margin-top:4px}
+.assist-bar .hint{font-size:10.5px}
+.assist-send{
+  margin-left:auto;width:34px;height:34px;border-radius:11px;border:0;cursor:pointer;display:grid;place-items:center;
+  background:var(--grad-brand);color:#fff;box-shadow:0 8px 16px -8px rgba(79,70,229,.8);
+  transition:filter .15s,transform .15s,opacity .15s;
+}
+.assist-send [data-ico]{width:17px;height:17px}
+.assist-send:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+.assist-send:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+
+/* 助手设置 */
+.assist-set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 13px}
+.assist-set-grid.cols-1{grid-template-columns:1fr}
+.assist-set-grid .field{min-width:0}
+.preset-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.preset{
+  border:1px solid var(--line-2);background:var(--surface);color:var(--text-2);border-radius:var(--radius-pill);
+  padding:4px 10px;font-size:11.5px;cursor:pointer;font-weight:550;transition:background .15s,color .15s,border-color .15s;
+}
+.preset:hover{background:var(--brand-soft);border-color:var(--brand-soft-2);color:var(--brand-ink)}
+.set-note{
+  background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;
+  font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:12px;
+}
+.set-status{font-size:12px;margin-top:10px;min-height:18px}
+
+/* ============================ 响应式 ============================ */
+@media (max-width:1180px){
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tb-user-meta{display:none}
+  .tb-clock{display:none}
+}
+@media (max-width:1000px){
+  :root{--sidebar-w:0px}
+  .shell{grid-template-columns:1fr}
+  .sidebar{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);background:var(--surface)}
+  .brand-block{padding:0}
+  nav{display:none}
+  .mobile-nav{display:block;margin:0 12px 12px}
+  .nav-group{display:none}
+  .sidebar-foot{display:none}
+  .pagehead{padding:16px 16px 0}
+  .content{padding:14px 16px 40px}
+  .grid-2,.two-col{grid-template-columns:1fr}
+  .assist{width:100vw;height:100vh;max-width:100vw;max-height:100vh;border-radius:0;grid-template-columns:1fr}
+  .assist-side{display:none}
+  .only-mobile{display:grid}
+  .assist-head-title small{display:none}
+  .assist-head-title strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .assist-head{padding:10px 12px}
+  .assist-side-foot{display:none}
+  .topbar{height:auto;min-height:var(--topbar-h);flex-wrap:wrap;padding:8px 12px;gap:10px}
+  .tb-clock{display:none}
+  .tb-user{display:none}
+  .assist-fab{top:auto;bottom:18px;right:14px;transform:none;flex-direction:row;border-radius:var(--radius-pill);padding:11px 16px}
+  .assist-fab-label{writing-mode:horizontal-tb}
+  .assist-fab:hover{transform:translateY(-2px)}
+}
+@media (max-width:640px){
+  .cards{grid-template-columns:1fr}
+  .pagehead{align-items:flex-start;flex-direction:column;gap:10px}
+  .top-actions{width:100%}
+  .panel{overflow-x:auto}
+  table{min-width:600px}
+  .assist-set-grid{grid-template-columns:1fr}
+  .quick{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
+}
+
+/* ---------- 补充：登录页 / 语义点 / 表格容器 ---------- */
+.login-modal{
+  background:
+    radial-gradient(900px 460px at 16% -8%,rgba(99,102,241,.38),transparent 62%),
+    radial-gradient(760px 400px at 92% 104%,rgba(139,92,246,.34),transparent 58%),
+    rgba(8,13,26,.62);
+}
+.login-brand{display:flex;align-items:center;gap:11px;margin-bottom:20px}
+.login-brand .brand-mark{background:var(--grad-brand);border:0;box-shadow:0 10px 20px -10px rgba(79,70,229,.9)}
+.login-brand strong{display:block;font-size:15px;line-height:1.2}
+.login-brand span{display:block;font-size:10.5px;color:var(--muted);letter-spacing:.1em;margin-top:2px}
+.login-field{
+  display:flex;align-items:center;gap:9px;padding:0 12px;border-radius:11px;
+  border:1px solid var(--line-2);background:var(--surface-2);
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+.login-field:focus-within{border-color:var(--brand-2);box-shadow:var(--ring);background:var(--surface)}
+.login-field [data-ico]{width:16px;height:16px;color:var(--faint)}
+.login-field input{flex:1 1 auto;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:40px!important;min-height:40px!important}
+.dot.warn{background:var(--warn)}
+.dot.danger{background:var(--danger)}
+.dot.sky{background:var(--sky)}
+.table-wrap{padding:0 18px 16px;overflow-x:auto}
+
+
+/* ---------- 登录页：左右分栏 ---------- */
+.login-modal{
+  background:
+    radial-gradient(900px 460px at 14% -10%,rgba(99,102,241,.45),transparent 60%),
+    radial-gradient(760px 420px at 92% 106%,rgba(139,92,246,.42),transparent 58%),
+    linear-gradient(140deg,#0b1024,#1b1b4b 55%,#2a1758);
+}
+.modal-card.login{
+  width:min(880px,95vw);padding:0;display:grid;grid-template-columns:1.04fr 1fr;
+  overflow:hidden;border:1px solid rgba(255,255,255,.08);
+}
+.login-hero{
+  position:relative;padding:34px 30px;color:#fff;display:flex;flex-direction:column;gap:13px;
+  background:linear-gradient(155deg,#4f46e5,#6d5ef0 52%,#8b5cf6);
+}
+.login-hero::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(420px 220px at 100% 0,rgba(255,255,255,.24),transparent 62%);
+}
+.login-hero > *{position:relative}
+.login-hero h2{font-size:21px;line-height:1.4;font-weight:750;letter-spacing:-.01em;margin-top:8px}
+.login-hero p{font-size:12.5px;color:rgba(255,255,255,.8);line-height:1.85}
+.login-points{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.login-points li{display:flex;align-items:center;gap:9px;font-size:12.5px;color:rgba(255,255,255,.92)}
+.login-points li [data-ico]{width:15px;height:15px;opacity:.85}
+.login-hero-foot{margin-top:auto;font-size:11px;color:rgba(255,255,255,.62);letter-spacing:.02em}
+.login-brand{display:flex;align-items:center;gap:11px}
+.login-brand .brand-mark{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.34);box-shadow:none}
+.login-brand strong{display:block;font-size:15px;line-height:1.2;color:#fff}
+.login-brand span{display:block;font-size:10.5px;color:rgba(255,255,255,.72);letter-spacing:.08em;margin-top:2px}
+.login-form{padding:34px 32px;display:flex;flex-direction:column;justify-content:center}
+.login-form h2{font-size:20px;font-weight:750;letter-spacing:-.01em}
+.login-form .desc{color:var(--muted);font-size:12.5px;margin:5px 0 18px}
+.login-tip{display:flex;align-items:center;gap:6px;margin-top:18px;font-size:11px;color:var(--muted)}
+.login-tip [data-ico]{width:13px;height:13px}
+@media (max-width:760px){
+  .modal-card.login{grid-template-columns:1fr;width:min(420px,94vw)}
+  .login-hero{display:none}
+  .login-form{padding:26px 22px}
+}
+
+/* ---------- 补充：助手欢迎态 ---------- */
+.assist-welcome{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:32px 24px;color:var(--text-2)}
+.assist-welcome .icon-tile{margin-bottom:6px}
+.assist-welcome h3{font-size:16px;font-weight:750;color:var(--text)}
+.assist-welcome p{font-size:12.5px;color:var(--muted);max-width:520px;line-height:1.75}
+.assist-welcome p.hint{font-size:11.5px;padding:8px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
+.pagehead #who{display:none}
+.only-mobile{display:none}
+.assist-bubble .quote{color:var(--muted);border-left:3px solid var(--line-3);padding-left:9px}
+
+/* 仅在移动端显示的控件：放在样式表末尾，避免被 .only-mobile 基础规则覆盖 */
+@media (max-width:1000px){ .only-mobile{display:grid} }
 </style>
+<script>
+(function(){
+  try{
+    var mode = localStorage.getItem('mcs.theme') || 'system';
+    var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme-mode', mode);
+  }catch(e){}
+})();
+</script>
 </head>
 <body>
-<div id="login-modal" class="modal" hidden>
+<div id="login-modal" class="modal login-modal" hidden>
   <div class="modal-card login">
-    <h2>登录 MCS</h2>
-    <div class="desc">输入控制台账号继续<br><span id="login-version">MCS</span></div>
-    <div class="form stacked">
-      <input type="text" id="login-user" placeholder="用户名" value="admin" autocomplete="username">
-      <input type="password" id="login-pass" placeholder="密码" autocomplete="current-password" onkeydown="if(event.key==='Enter') doLogin()">
-      <button class="btn btn-primary" onclick="doLogin()">登录</button>
-      <span class="hint" id="login-msg"></span>
+    <aside class="login-hero">
+      <div class="login-brand">
+        <div class="brand-mark">M</div>
+        <div><strong>MCS</strong><span>融合通信服务器</span></div>
+      </div>
+      <h2>报警 · 对讲 · 广播<br>一个控制台管到底</h2>
+      <p>私有化部署，注册、呼叫、录音、广播、会议全部在内网完成，数据不出园区。</p>
+      <ul class="login-points">
+        <li><span data-ico="bell"></span>报警多级升级 · 弹屏处置</li>
+        <li><span data-ico="megaphone"></span>TTS 广播 · 分区寻呼 · 定时任务</li>
+        <li><span data-ico="terminal"></span>实时日志 · 抓包排障</li>
+      </ul>
+      <div class="login-hero-foot">MCS 私有化融合通信 · <span id="login-version">MCS</span></div>
+    </aside>
+    <div class="login-form">
+      <h2>欢迎回来</h2>
+      <div class="desc">请使用控制台账号登录</div>
+      <div class="form stacked">
+        <label class="login-field">
+          <span data-ico="user"></span>
+          <input type="text" id="login-user" placeholder="用户名" value="admin" autocomplete="username">
+        </label>
+        <label class="login-field">
+          <span data-ico="lock"></span>
+          <input type="password" id="login-pass" placeholder="密码" autocomplete="current-password" onkeydown="if(event.key==='Enter') doLogin()">
+        </label>
+        <button class="btn btn-primary" onclick="doLogin()">登录控制台</button>
+        <span class="hint" id="login-msg"></span>
+      </div>
+      <div class="login-tip"><span data-ico="info"></span>首次部署请尽快修改默认管理员密码</div>
     </div>
   </div>
 </div>
@@ -179,7 +780,7 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
 <div id="conf-webrtc-modal" class="modal" hidden>
   <div class="modal-card">
     <div class="modal-head"><strong>网页加入会议</strong><button class="test-btn" onclick="leaveConferenceWebRTC()">关闭</button></div>
-    <video id="conf-webrtc-video" autoplay playsinline muted style="width:100%;max-height:56vh;background:#0b1220;border-radius:9px"></video>
+    <video id="conf-webrtc-video" autoplay playsinline muted style="width:100%;max-height:56vh;border-radius:12px"></video>
     <audio id="conf-webrtc-audio" autoplay></audio>
     <div id="conf-webrtc-status" class="hint" style="margin-top:8px"></div>
   </div>
@@ -225,86 +826,140 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
   <button onclick="hideAlarm()">关闭</button>
 </div>
 
-<div class="shell">
-  <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-mark">M</div>
-      <div><strong>MCS</strong><span>报警 · 对讲 · 广播</span></div>
+<div class="app">
+  <header class="topbar">
+    <div class="tb-left">
+      <div class="brand-block">
+        <div class="brand-mark">M</div>
+        <div class="brand-text"><strong>MCS</strong><span>报警 · 对讲 · 广播</span></div>
+      </div>
     </div>
-    <select class="mobile-nav" id="mobile-nav" onchange="showTab(this.value)" aria-label="页面">
-      <option value="overview">业务 · 总览</option>
-      <option value="alarms">业务 · 报警</option>
-      <option value="calls">业务 · 通话与对讲</option>
-      <option value="broadcast">业务 · 广播</option>
-      <option value="conference">业务 · 会议</option>
-      <option value="devices">配置 · 设备管理</option>
-      <option value="media">配置 · 音频库</option>
-      <option value="schedules">配置 · 定时任务</option>
-      <option value="settings" data-admin-only>配置 · 系统设置</option>
-      <option value="users" data-admin-only>配置 · 用户管理</option>
-      <option value="license" data-admin-only>配置 · 授权管理</option>
-      <option value="logs">配置 · 实时日志</option>
-      <option value="tts" data-admin-only>配置 · TTS 设置</option>
-      <option value="system">配置 · 系统信息</option>
-    </select>
-    <nav>
-      <div class="nav-group">业务</div>
-      <button class="nav-item active" data-tab="overview" onclick="showTab('overview')">总览</button>
-      <button class="nav-item" data-tab="alarms" onclick="showTab('alarms')">报警<span class="nav-badge" id="nav-alarms"></span></button>
-      <button class="nav-item" data-tab="calls" onclick="showTab('calls')">通话与对讲<span class="nav-badge" id="nav-calls"></span></button>
-      <button class="nav-item" data-tab="broadcast" onclick="showTab('broadcast')">广播</button>
-      <button class="nav-item" data-tab="conference" onclick="showTab('conference')">会议</button>
-      <div class="nav-group">配置</div>
-      <button class="nav-item" data-tab="devices" onclick="showTab('devices')">设备管理</button>
-      <button class="nav-item" data-tab="media" onclick="showTab('media')">音频库</button>
-      <button class="nav-item" data-tab="schedules" onclick="showTab('schedules')">定时任务</button>
-      <button class="nav-item" data-tab="settings" data-admin-only onclick="showTab('settings')">系统设置</button>
-      <button class="nav-item" data-tab="users" data-admin-only onclick="showTab('users')">用户管理</button>
-      <button class="nav-item" data-tab="license" data-admin-only onclick="showTab('license')">授权管理</button>
-      <button class="nav-item" data-tab="logs" onclick="showTab('logs')">实时日志</button>
-      <button class="nav-item" data-tab="tts" data-admin-only onclick="showTab('tts')">TTS 设置</button>
-      <button class="nav-item" data-tab="system" onclick="showTab('system')">系统信息</button>
-    </nav>
-    <div class="sidebar-foot"><span id="sidebar-version">MCS</span> · 私有化通信服务器</div>
-  </aside>
+    <div class="tb-right">
+      <span class="tb-clock"><span data-ico="clock"></span><span id="tb-clock-text">--:--:--</span></span>
+      <div class="seg" id="theme-seg" role="group" aria-label="主题切换">
+        <button type="button" data-theme-mode="light" title="浅色模式" aria-label="浅色模式"><span data-ico="sun"></span></button>
+        <button type="button" data-theme-mode="dark" title="深色模式" aria-label="深色模式"><span data-ico="moon"></span></button>
+        <button type="button" data-theme-mode="system" title="跟随系统" aria-label="跟随系统"><span data-ico="auto"></span></button>
+      </div>
+      <button type="button" class="tb-btn" onclick="openAssistant()" title="智能助手">
+        <span data-ico="spark"></span>智能助手
+      </button>
+      <div class="tb-user">
+        <span class="avatar" id="tb-avatar">M</span>
+        <span class="tb-user-meta"><strong id="tb-user-name">控制台</strong><small id="tb-user-role">未登录</small></span>
+      </div>
+      <button id="logout-btn" class="tb-ghost" onclick="doLogout()" hidden>退出</button>
+    </div>
+  </header>
 
-  <div class="main">
-    <header class="topbar">
-      <div>
-        <h1 id="page-title">总览</h1>
-        <div class="sub" id="page-sub">常用操作与运行概况</div>
+  <div class="shell">
+    <aside class="sidebar">
+      <select class="mobile-nav" id="mobile-nav" onchange="showTab(this.value)" aria-label="页面">
+        <option value="overview">业务 · 总览</option>
+        <option value="alarms">业务 · 报警</option>
+        <option value="calls">业务 · 通话与对讲</option>
+        <option value="broadcast">业务 · 广播</option>
+        <option value="conference">业务 · 会议</option>
+        <option value="devices">配置 · 设备管理</option>
+        <option value="media">配置 · 音频库</option>
+        <option value="schedules">配置 · 定时任务</option>
+        <option value="settings" data-admin-only>配置 · 系统设置</option>
+        <option value="users" data-admin-only>配置 · 用户管理</option>
+        <option value="license" data-admin-only>配置 · 授权管理</option>
+        <option value="logs">配置 · 实时日志</option>
+        <option value="tts" data-admin-only>配置 · TTS 设置</option>
+        <option value="system">配置 · 系统信息</option>
+      </select>
+      <nav>
+        <div class="nav-group">业务</div>
+        <button class="nav-item active" data-tab="overview" onclick="showTab('overview')"><span data-ico="grid"></span>总览</button>
+        <button class="nav-item" data-tab="alarms" onclick="showTab('alarms')"><span data-ico="bell"></span>报警<span class="nav-badge" id="nav-alarms"></span></button>
+        <button class="nav-item" data-tab="calls" onclick="showTab('calls')"><span data-ico="phone"></span>通话与对讲<span class="nav-badge" id="nav-calls"></span></button>
+        <button class="nav-item" data-tab="broadcast" onclick="showTab('broadcast')"><span data-ico="megaphone"></span>广播</button>
+        <button class="nav-item" data-tab="conference" onclick="showTab('conference')"><span data-ico="users"></span>会议</button>
+        <div class="nav-group">配置</div>
+        <button class="nav-item" data-tab="devices" onclick="showTab('devices')"><span data-ico="monitor"></span>设备管理</button>
+        <button class="nav-item" data-tab="media" onclick="showTab('media')"><span data-ico="music"></span>音频库</button>
+        <button class="nav-item" data-tab="schedules" onclick="showTab('schedules')"><span data-ico="clock"></span>定时任务</button>
+        <button class="nav-item" data-tab="settings" data-admin-only onclick="showTab('settings')"><span data-ico="sliders"></span>系统设置</button>
+        <button class="nav-item" data-tab="users" data-admin-only onclick="showTab('users')"><span data-ico="user"></span>用户管理</button>
+        <button class="nav-item" data-tab="license" data-admin-only onclick="showTab('license')"><span data-ico="key"></span>授权管理</button>
+        <button class="nav-item" data-tab="logs" onclick="showTab('logs')"><span data-ico="terminal"></span>实时日志</button>
+        <button class="nav-item" data-tab="tts" data-admin-only onclick="showTab('tts')"><span data-ico="volume"></span>TTS 设置</button>
+        <button class="nav-item" data-tab="system" onclick="showTab('system')"><span data-ico="info"></span>系统信息</button>
+      </nav>
+      <div class="sidebar-foot"><i class="dot on"></i><span id="sidebar-version">MCS</span> · 私有化通信服务器</div>
+    </aside>
+
+    <div class="main">
+      <div class="pagehead">
+        <div>
+          <h1 id="page-title">总览</h1>
+          <div class="sub" id="page-sub">常用操作与运行概况</div>
+        </div>
+        <div class="top-actions">
+          <span class="version-chip" id="app-version">MCS · 版本读取中</span>
+          <span class="hint" id="who"></span>
+          <button class="btn btn-sm" onclick="testAlarm()"><span data-ico="bell"></span>测试报警</button>
+          <span class="live"><span class="pulse"></span><span id="updated">等待数据…</span></span>
+        </div>
       </div>
-      <div class="top-actions">
-        <span class="version-chip" id="app-version">MCS · 版本读取中</span>
-        <span class="hint" id="who"></span>
-        <button class="btn btn-sm" onclick="testAlarm()">测试报警</button>
-        <span class="live"><span class="pulse"></span><span id="updated">等待数据…</span></span>
-        <button id="logout-btn" class="btn btn-sm" onclick="doLogout()" hidden>退出</button>
-      </div>
-    </header>
 
     <main class="content">
       <div id="err" class="alert" style="display:none"></div>
 
       <section id="tab-overview" class="tab-panel active">
         <div class="cards">
-          <div class="card"><div class="k">设备总数</div><div class="v" id="total">–</div></div>
-          <div class="card"><div class="k">在线设备 <span class="badge" id="rate">–</span></div><div class="v ok" id="online">–</div></div>
-          <div class="card"><div class="k">活动通话</div><div class="v" id="active">–</div></div>
-          <div class="card"><div class="k">待处置报警</div><div class="v warn" id="pending">–</div></div>
+          <div class="card">
+            <div class="card-top">
+              <span class="icon-tile tile-indigo" data-ico="monitor"></span>
+              <div class="card-meta"><span class="k">设备总数</span><span class="v" id="total">–</span></div>
+            </div>
+            <div class="card-foot">
+              <span><i class="dot on"></i>在线 <b id="card-online-num">–</b></span>
+              <span><i class="dot off"></i>离线 <b id="card-offline-num">–</b></span>
+              <span class="pct" id="rate">–</span>
+            </div>
+            <div class="meter"><i id="rate-bar" style="width:0%"></i></div>
+          </div>
+          <div class="card">
+            <div class="card-top">
+              <span class="icon-tile tile-emerald" data-ico="wifi"></span>
+              <div class="card-meta"><span class="k">在线设备</span><span class="v ok" id="online">–</span></div>
+            </div>
+            <div class="card-foot"><span><i class="dot on"></i>SIP 注册在线</span><span class="pct">实时</span></div>
+            <div class="meter green"><i id="online-bar" style="width:0%"></i></div>
+          </div>
+          <div class="card">
+            <div class="card-top">
+              <span class="icon-tile tile-amber" data-ico="phone"></span>
+              <div class="card-meta"><span class="k">活动通话</span><span class="v" id="active">–</span></div>
+            </div>
+            <div class="card-foot"><span><i class="dot warn"></i>实时通话链路</span><span class="pct">实时</span></div>
+          </div>
+          <div class="card">
+            <div class="card-top">
+              <span class="icon-tile tile-rose" data-ico="bell"></span>
+              <div class="card-meta"><span class="k">待处置报警</span><span class="v warn" id="pending">–</span></div>
+            </div>
+            <div class="card-foot"><span><i class="dot danger"></i>待值班员处置</span><span class="pct">待办</span></div>
+          </div>
         </div>
+
         <div class="grid-2">
           <div class="panel">
-            <div class="panel-head"><h2>快捷操作</h2><span class="hint">最常用的入口</span></div>
+            <div class="panel-head"><h2><span class="icon-tile tile-indigo xs" data-ico="zap"></span>快捷操作</h2><span class="hint">最常用的入口</span></div>
             <div class="panel-body quick">
-              <button class="btn" onclick="showTab('alarms')">查看报警并处置</button>
-              <button class="btn" onclick="showTab('calls')">查看活动通话</button>
-              <button class="btn" onclick="showTab('broadcast')">发起 TTS 广播</button>
-              <button class="btn" onclick="showTab('devices')">添加 / 管理设备</button>
+              <button class="btn" onclick="showTab('alarms')"><span data-ico="bell"></span>查看报警并处置</button>
+              <button class="btn" onclick="showTab('calls')"><span data-ico="phone"></span>查看活动通话</button>
+              <button class="btn" onclick="showTab('broadcast')"><span data-ico="megaphone"></span>发起 TTS 广播</button>
+              <button class="btn" onclick="showTab('devices')"><span data-ico="monitor"></span>添加 / 管理设备</button>
+              <button class="btn" onclick="openAssistant()"><span data-ico="spark"></span>问智能助手</button>
+              <button class="btn" onclick="showTab('logs')"><span data-ico="terminal"></span>查看实时日志</button>
             </div>
           </div>
           <div class="panel">
-            <div class="panel-head"><h2>运行状态</h2><span class="hint">自动刷新</span></div>
+            <div class="panel-head"><h2><span class="icon-tile tile-emerald xs" data-ico="activity"></span>运行状态</h2><span class="hint">自动刷新</span></div>
             <div class="panel-body">
               <dl class="kv">
                 <dt>版本</dt><dd id="ov-version">—</dd>
@@ -318,10 +973,34 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
             </div>
           </div>
         </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h2><span class="icon-tile tile-rose xs" data-ico="bell"></span>最近报警</h2>
+              <button class="pill-btn" onclick="showTab('alarms')">查看全部<span data-ico="arrow"></span></button>
+            </div>
+            <table class="table-compact">
+              <thead><tr><th>时间</th><th>来源</th><th>状态</th><th>操作</th></tr></thead>
+              <tbody id="ov-alarms-body"><tr><td colspan="4" class="empty">还没有报警</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2><span class="icon-tile tile-sky xs" data-ico="phone"></span>最近通话</h2>
+              <button class="pill-btn" onclick="showTab('calls')">查看全部<span data-ico="arrow"></span></button>
+            </div>
+            <table class="table-compact">
+              <thead><tr><th>时间</th><th>主叫 → 被叫</th><th>结果</th><th>时长</th></tr></thead>
+              <tbody id="ov-cdr-body"><tr><td colspan="4" class="empty">还没有话单</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="panel">
-          <div class="panel-head"><h2>使用提示</h2></div>
+          <div class="panel-head"><h2><span class="icon-tile tile-violet xs" data-ico="info"></span>使用提示</h2></div>
           <div class="panel-body section-desc" style="margin:0">
-            值班员日常只需使用“报警”“通话与对讲”“广播”三个页面；设备、音频库、定时任务和系统信息收在“配置”分组，避免误操作。
+            值班员日常只需使用「报警」「通话与对讲」「广播」三个页面；设备、音频库、定时任务和系统信息收在「配置」分组，避免误操作。需要帮忙时点右上角「智能助手」，可以直接问它现在有多少设备在线、有哪些待处置报警。
           </div>
         </div>
       </section>
@@ -398,7 +1077,7 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
             <button class="btn" onclick="resetZoneForm()">清空</button>
             <span class="hint" id="zone-msg"></span>
           </div>
-          <div class="table-wrap" style="padding:0 17px 16px">
+          <div class="table-wrap">
             <table>
               <thead><tr><th>ID</th><th>名称</th><th>寻呼短号</th><th>模式</th><th>编码</th><th>组播地址</th><th>成员</th><th>在线</th><th>操作</th></tr></thead>
               <tbody id="zone-admin-body"><tr><td colspan="9" class="empty">加载中…</td></tr></tbody>
@@ -419,7 +1098,7 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
         </div>
         <div class="panel">
           <div class="panel-head"><h2>寻呼记录</h2><span class="hint">最近 20 条</span></div>
-          <div class="table-wrap" style="padding:0 17px 16px">
+          <div class="table-wrap">
             <table>
               <thead><tr><th>开始</th><th>来源</th><th>分区</th><th>方式</th><th>状态</th><th>投递</th><th>结束</th></tr></thead>
               <tbody id="paging-body"><tr><td colspan="7" class="empty">还没有寻呼记录</td></tr></tbody>
@@ -510,7 +1189,7 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
             <button class="btn btn-primary" onclick="addUser()">新增用户</button>
             <span class="hint" id="user-msg"></span>
           </div>
-          <div class="table-wrap" style="padding:0 17px 16px">
+          <div class="table-wrap">
             <table>
               <thead><tr><th>用户名</th><th>角色</th><th>启用</th><th>最后登录</th><th>操作</th></tr></thead>
               <tbody id="user-rows"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
@@ -563,7 +1242,7 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
       <section id="tab-settings" class="tab-panel">
         <div class="panel">
           <div class="panel-head"><h2>当前监听与能力</h2><span class="hint">以当前生效配置为准</span></div>
-          <div class="table-wrap" style="padding:0 17px 16px">
+          <div class="table-wrap">
             <table>
               <thead><tr><th>能力</th><th>状态</th><th>监听地址 / 说明</th></tr></thead>
               <tbody id="cap-body"><tr><td colspan="3" class="empty">加载中…</td></tr></tbody>
@@ -572,7 +1251,7 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
         </div>
         <div class="panel">
           <div class="panel-head"><h2>服务器设置</h2><span class="hint" id="settings-state"></span></div>
-          <div id="settings-restart-hint" class="alert" hidden style="background:#fff7ed;border-color:#fed7aa;color:#9a3412">
+          <div id="settings-restart-hint" class="alert" hidden style="background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)">
             <span>配置已保存，但必须重启服务器后才生效。</span>
             <button class="btn btn-danger btn-sm" onclick="restartServer()">立即重启</button>
             <button class="test-btn" onclick="hideRestartHint()">稍后</button>
@@ -713,7 +1392,7 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
             <button class="btn btn-primary" data-admin-only onclick="addConferenceRoom()">创建房间</button>
             <span class="hint" id="conf-admin-msg"></span>
           </div>
-          <div id="conference-rooms" class="panel-body" style="padding:0 17px 16px"><div class="empty">加载中…</div></div>
+          <div id="conference-rooms" class="panel-body"><div class="empty">加载中…</div></div>
         </div>
         <div class="panel" data-admin-only>
           <div class="panel-head"><h2>会议音频处理</h2><span class="hint">保存后立即生效，不需要重启</span></div>
@@ -776,7 +1455,7 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
           <div class="form">
             <input type="text" id="tts-voice-zh" placeholder="中文音色" style="flex:0 1 150px">
             <input type="text" id="tts-voice-en" placeholder="英文音色" style="flex:0 1 150px">
-            <input type="number" id="tts-timeout" placeholder="超时秒" min="1" max="120" style="flex:0 1 110px;background:#fff;border:1px solid #d9e2ef;border-radius:8px;padding:8px 10px;min-height:36px">
+            <input type="number" id="tts-timeout" placeholder="超时秒" min="1" max="120" style="flex:0 1 110px">
             <button class="btn btn-primary" onclick="saveTTS()">保存</button>
             <button class="btn" onclick="testTTS()">测试合成</button>
             <span class="hint" id="tts-msg"></span>
@@ -842,8 +1521,104 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
         </div>
       </section>
     </main>
+    </div>
   </div>
 </div>
+
+<!-- ===================== 智能助手 ===================== -->
+<button type="button" class="assist-fab" onclick="openAssistant()" aria-label="打开智能助手" title="智能助手">
+  <span data-ico="spark"></span>
+  <span class="assist-fab-label">智能助手</span>
+</button>
+
+<div class="assist-mask" id="assist-mask" hidden onclick="closeAssistant()"></div>
+
+<section class="assist" id="assist-panel" hidden aria-label="智能助手">
+  <aside class="assist-side">
+    <div class="assist-side-head">
+      <span class="icon-tile tile-indigo sm" data-ico="spark"></span>
+      <div><strong>智能助手</strong><small>MCS Copilot</small></div>
+    </div>
+    <label class="assist-search"><span data-ico="search"></span><input id="assist-search" placeholder="搜索最近会话" autocomplete="off"></label>
+    <button class="btn btn-primary assist-new" onclick="newAssistSession()"><span data-ico="plus"></span>新对话</button>
+    <div class="assist-sess-head">最近会话<span class="badge" id="assist-sess-count" style="margin-left:auto">0</span></div>
+    <div class="assist-session-list" id="assist-sessions"></div>
+    <div class="assist-side-foot"><i class="dot on"></i>会话自动保存在本机<span class="spacer"></span>
+      <button class="icon-btn" onclick="openAssistSettings()" title="助手设置"><span data-ico="gear"></span></button>
+    </div>
+  </aside>
+  <div class="assist-main">
+    <header class="assist-head">
+      <div class="assist-head-title">
+        <span class="icon-tile tile-violet xs" data-ico="spark"></span>
+        <div><strong id="assist-title">智能助手</strong><small id="assist-sub">查设备、查报警、查通话，或问功能怎么用</small></div>
+      </div>
+      <div class="assist-head-actions">
+        <span class="chip chip-soft" id="assist-mode-chip">检测中</span>
+        <button class="icon-btn only-mobile" onclick="newAssistSession()" title="新对话"><span data-ico="plus"></span></button>
+        <button class="icon-btn" onclick="openAssistSettings()" title="助手设置"><span data-ico="gear"></span></button>
+        <button class="icon-btn" onclick="closeAssistant()" title="关闭"><span data-ico="x"></span></button>
+      </div>
+    </header>
+    <div class="assist-thread" id="assist-thread"></div>
+    <div class="assist-quick" id="assist-quick"></div>
+    <div class="assist-compose">
+      <div class="assist-box">
+        <textarea id="assist-input" rows="2" placeholder="问我任何功能问题，或让我查询设备、报警、通话状态…"></textarea>
+        <div class="assist-bar">
+          <span class="hint" id="assist-hint">Enter 发送 · Shift+Enter 换行</span>
+          <button class="btn btn-sm" id="assist-stop" onclick="stopAssist()" hidden>停止</button>
+          <button class="assist-send" id="assist-send" onclick="sendAssist()" title="发送" aria-label="发送"><span data-ico="send"></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="assist-settings" class="modal" hidden>
+  <div class="modal-card" style="width:min(640px,94vw)">
+    <div class="modal-head">
+      <strong>智能助手设置</strong>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="chip chip-soft" id="assist-cfg-state">未配置</span>
+        <button class="test-btn" onclick="closeAssistSettings()">关闭</button>
+      </div>
+    </div>
+    <label class="sw" style="margin-bottom:14px"><input type="checkbox" id="assist-enabled"><span class="track"></span>启用智能助手（关闭后只做本地规则问答）</label>
+    <div class="preset-row" id="assist-presets"></div>
+    <div class="assist-set-grid">
+      <label class="field" style="grid-column:1/-1">接口地址 Base URL
+        <input type="text" id="assist-base" placeholder="https://api.deepseek.com">
+      </label>
+      <label class="field">模型
+        <input type="text" id="assist-model" placeholder="deepseek-chat">
+      </label>
+      <label class="field">API Key
+        <input type="password" id="assist-key" placeholder="留空表示不修改" autocomplete="new-password">
+      </label>
+      <label class="field">温度 temperature
+        <input type="number" id="assist-temp" min="0" max="2" step="0.1" placeholder="0.3">
+      </label>
+      <label class="field">最大回复长度
+        <input type="number" id="assist-maxtok" min="64" max="4096" step="64" placeholder="800">
+      </label>
+      <label class="field" style="grid-column:1/-1">系统提示词（可选，留空用内置）
+        <textarea id="assist-sysprompt" rows="3" placeholder="例如：你是园区值班室的调度助手，回答要简短。"></textarea>
+      </label>
+    </div>
+    <div class="set-note">
+      API Key 保存在服务器的 SQLite 数据库中（与 TTS 密钥同一套存储），只有管理员可以修改，浏览器不会拿到明文。<br>
+      支持任何 OpenAI 兼容接口：OpenAI、DeepSeek、通义千问、Kimi、智谱、本地 Ollama / vLLM 等。
+    </div>
+    <div class="form assist-set-actions" style="padding:14px 0 0;gap:9px">
+      <button class="btn btn-primary" onclick="saveAssistConfig()">保存配置</button>
+      <button class="btn" onclick="testAssistConfig()">测试连接</button>
+      <button class="btn" onclick="clearAssistKey()">清除密钥</button>
+      <span class="set-status" id="assist-cfg-msg"></span>
+    </div>
+  </div>
+</div>
+
 <script>
 
 const $ = id => document.getElementById(id);
@@ -2569,6 +3344,872 @@ async function deleteMediaItem(id){
 
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 boot();
+</script>
+<script>
+/* ============================================================
+   顶层增强：图标注入 / 主题 / 时钟 / 用户信息 / 卡片联动 / 智能助手
+   ============================================================ */
+(function(){
+'use strict';
+
+/* ---------------- 图标 ---------------- */
+const ICONS = {
+  grid:'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
+  bell:'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+  phone:'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2z',
+  megaphone:'m3 11 18-5v12L3 14v-3zM11.6 16.8a3 3 0 1 1-5.8-1.6',
+  users:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  user:'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  monitor:'M2 4h20v12H2zM8 20h8M12 16v4',
+  music:'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  clock:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2',
+  sliders:'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+  key:'M15.5 7.5a4.5 4.5 0 1 1-8.8 1.4L3 12.6V16h3v3h3l1.2-1.2A4.5 4.5 0 0 1 15.5 7.5zM17 7h.01',
+  terminal:'M4 17l6-6-6-6M12 19h8',
+  volume:'M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a10 10 0 0 1 0 13',
+  info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01',
+  zap:'m13 2-9 12h7l-1 8 9-12h-7l1-8z',
+  activity:'M22 12h-4l-3 9L9 3l-3 9H2',
+  wifi:'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
+  sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4',
+  moon:'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  auto:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18',
+  spark:'m12 3 1.7 4.6 4.6 1.7-4.6 1.7L12 15.6l-1.7-4.6L5.7 9.3l4.6-1.7L12 3zM18.5 14l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9.9-2.3z',
+  send:'m22 2-7 20-4-9-9-4 20-7z',
+  plus:'M12 5v14M5 12h14',
+  search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+  gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  x:'M18 6 6 18M6 6l12 12',
+  trash:'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
+  copy:'M9 9h10v10H9zM5 15H4V4h11v1',
+  lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  arrow:'M5 12h14M13 6l6 6-6 6',
+  refresh:'M21 12a9 9 0 1 1-3-6.7M21 3v6h-6'
+};
+
+function svgFor(name){
+  const d = ICONS[name];
+  if(!d) return '';
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';
+}
+function iconify(root){
+  (root || document).querySelectorAll('[data-ico]').forEach(el => {
+    if(el.firstElementChild) return;
+    el.innerHTML = svgFor(el.getAttribute('data-ico'));
+  });
+}
+
+/* ---------------- 主题 ---------------- */
+const THEME_KEY = 'mcs.theme';
+const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+
+function themeMode(){
+  try{ return localStorage.getItem(THEME_KEY) || 'system'; }catch(e){ return 'system'; }
+}
+function resolveTheme(mode){ return mode === 'system' ? (themeMedia.matches ? 'dark' : 'light') : mode; }
+function applyTheme(mode){
+  const resolved = resolveTheme(mode);
+  document.documentElement.setAttribute('data-theme', resolved);
+  document.documentElement.setAttribute('data-theme-mode', mode);
+  document.querySelectorAll('#theme-seg button').forEach(b => {
+    const on = b.getAttribute('data-theme-mode') === mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', resolved === 'dark' ? '#080d1a' : '#eef2fb');
+}
+function setTheme(mode){
+  try{ localStorage.setItem(THEME_KEY, mode); }catch(e){}
+  applyTheme(mode);
+}
+themeMedia.addEventListener('change', () => { if(themeMode() === 'system') applyTheme('system'); });
+
+/* ---------------- 时钟 / 用户 / 卡片联动 ---------------- */
+const WEEK = ['周日','周一','周二','周三','周四','周五','周六'];
+function tickClock(){
+  const el = document.getElementById('tb-clock-text');
+  if(!el) return;
+  const d = new Date();
+  const p = n => String(n).padStart(2,'0');
+  el.textContent = d.getMonth()+1 + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + ' ' + WEEK[d.getDay()];
+}
+const ROLE_LABEL = {admin:'管理员', operator:'值班员', viewer:'只读'};
+function syncUserChip(){
+  const nameEl = document.getElementById('tb-user-name');
+  const roleEl = document.getElementById('tb-user-role');
+  const avEl = document.getElementById('tb-avatar');
+  if(!nameEl) return;
+  let user = '', role = '';
+  try{ user = (typeof currentUser === 'string' && currentUser) ? currentUser : ''; }catch(e){}
+  try{ role = (typeof currentRole === 'string') ? currentRole : ''; }catch(e){}
+  nameEl.textContent = user || '未登录';
+  roleEl.textContent = ROLE_LABEL[role] || (role || '控制台');
+  if(avEl) avEl.textContent = (user || 'M').slice(0,1).toUpperCase();
+}
+function num(id){
+  const el = document.getElementById(id);
+  if(!el) return null;
+  const v = parseInt(String(el.textContent).replace(/[^\d-]/g,''), 10);
+  return Number.isFinite(v) ? v : null;
+}
+function syncCardNumbers(){
+  const total = num('total'), online = num('online');
+  const on = document.getElementById('card-online-num');
+  const off = document.getElementById('card-offline-num');
+  if(on) on.textContent = online === null ? '–' : online;
+  if(off) off.textContent = (total === null || online === null) ? '–' : Math.max(total - online, 0);
+  const pct = (total && online !== null) ? Math.round(online * 100 / total) : null;
+  const bar = document.getElementById('rate-bar');
+  if(bar) bar.style.width = (pct === null ? 0 : pct) + '%';
+  const bar2 = document.getElementById('online-bar');
+  if(bar2) bar2.style.width = (pct === null ? 0 : pct) + '%';
+}
+
+/* ---------------- 总览：最近报警 / 最近通话 ---------------- */
+function shortTime(v){
+  const s = String(v || '').replace('T', ' ');
+  return s.length >= 16 ? s.slice(5, 16) : (s || '—');
+}
+function renderOverviewAlarms(data){
+  const tb = document.getElementById('ov-alarms-body');
+  if(!tb) return;
+  const items = (data && (data.items || data)) || [];
+  if(!Array.isArray(items) || !items.length){
+    tb.innerHTML = '<tr><td colspan="4" class="empty">还没有报警</td></tr>';
+    return;
+  }
+  tb.innerHTML = items.slice(0, 5).map(a => `<tr>
+      <td class="badge">${esc(shortTime(a.started_at))}</td>
+      <td>${esc(a.device_name || a.from || '—')}${a.zone ? ' <span class="badge">' + esc(a.zone) + '</span>' : ''}</td>
+      <td><span class="dot ${a.state === 'closed' ? 'off' : 'on'}"></span>${esc(alarmState(a.state))}</td>
+      <td>${a.state === 'closed' ? '<span class="hint">已处置</span>' : `<button class="test-btn" onclick="closeAlarm('${esc(a.id)}')">处置</button>`}</td>
+    </tr>`).join('');
+}
+function renderOverviewCDR(data){
+  const tb = document.getElementById('ov-cdr-body');
+  if(!tb) return;
+  const items = (data && (data.items || data)) || [];
+  if(!Array.isArray(items) || !items.length){
+    tb.innerHTML = '<tr><td colspan="4" class="empty">还没有话单</td></tr>';
+    return;
+  }
+  tb.innerHTML = items.slice(0, 5).map(r => `<tr>
+      <td class="badge">${esc(shortTime(r.start_at))}</td>
+      <td><span class="ext">${esc(r.from || '—')}</span> → <span class="ext">${esc(r.to || '—')}</span></td>
+      <td><span class="dot ${r.result === 'answered' ? 'on' : 'off'}"></span>${esc(resultLabel(r.result))}</td>
+      <td class="badge">${esc(dur(r.duration_s))}</td>
+    </tr>`).join('');
+}
+
+/* ---------------- 智能助手：状态 ---------------- */
+const ASSIST_STORE_KEY = 'mcs.assist.v1';
+const ASSIST_PRESETS = [
+  {name:'DeepSeek', base:'https://api.deepseek.com', model:'deepseek-chat'},
+  {name:'OpenAI', base:'https://api.openai.com/v1', model:'gpt-4o-mini'},
+  {name:'通义千问', base:'https://dashscope.aliyuncs.com/compatible-mode/v1', model:'qwen-plus'},
+  {name:'Kimi', base:'https://api.moonshot.cn/v1', model:'moonshot-v1-8k'},
+  {name:'智谱', base:'https://open.bigmodel.cn/api/paas/v4', model:'glm-4-flash'},
+  {name:'本地 Ollama', base:'http://127.0.0.1:11434/v1', model:'qwen2.5:7b'}
+];
+const ASSIST_QUICK = [
+  {label:'设备在线情况', text:'现在有多少设备在线？有哪些离线？'},
+  {label:'待处置报警', text:'现在有哪些待处置的报警？'},
+  {label:'通话状态', text:'当前有没有正在进行的通话？'},
+  {label:'怎么添加话机', text:'怎么添加一台话机？需要填哪些信息？'},
+  {label:'广播怎么用', text:'TTS 广播怎么用？分区怎么配置？'}
+];
+
+let assistCfg = {enabled:true, base_url:'', model:'', has_api_key:false};
+let assistStore = {sessions:[], activeId:null};
+let assistBusy = false, assistAbort = null, assistStreamBubble = null, assistStreamText = '';
+
+function loadAssistStore(){
+  try{
+    const raw = localStorage.getItem(ASSIST_STORE_KEY);
+    if(raw){
+      const o = JSON.parse(raw);
+      if(o && Array.isArray(o.sessions)) return {sessions:o.sessions, activeId:o.activeId || null};
+    }
+  }catch(e){}
+  return {sessions:[], activeId:null};
+}
+function saveAssistStore(){
+  assistStore.sessions = assistStore.sessions.slice(0, 30);
+  try{ localStorage.setItem(ASSIST_STORE_KEY, JSON.stringify(assistStore)); }catch(e){}
+}
+function activeSession(){
+  return assistStore.sessions.find(s => s.id === assistStore.activeId) || null;
+}
+function ensureSession(){
+  let s = activeSession();
+  if(!s){
+    s = {id:'s' + Date.now().toString(36), title:'新对话', ts:Date.now(), messages:[]};
+    assistStore.sessions.unshift(s);
+    assistStore.activeId = s.id;
+    saveAssistStore();
+  }
+  return s;
+}
+function isLLMMode(){
+  return !!(assistCfg && assistCfg.enabled !== false && assistCfg.has_api_key && assistCfg.base_url);
+}
+function updateAssistMode(){
+  const chip = document.getElementById('assist-mode-chip');
+  const sub = document.getElementById('assist-sub');
+  const hint = document.getElementById('assist-hint');
+  const llm = isLLMMode();
+  if(chip){
+    chip.textContent = llm ? ('LLM · ' + (assistCfg.model || 'OpenAI 兼容')) : '规则模式';
+    chip.title = llm ? '已连接大模型，可自由对话' : '未配置 API Key，仅支持本地规则问答';
+  }
+  if(sub) sub.textContent = llm ? '已连接大模型，可以自由提问，也能查运行数据' : '未配置大模型，目前用本地规则回答；可在设置里填 API Key';
+  if(hint) hint.textContent = 'Enter 发送 · Shift+Enter 换行';
+}
+
+/* ---------------- 智能助手：Markdown ---------------- */
+function renderMarkdown(text){
+  const codeBlocks = [];
+  let s = String(text == null ? '' : text);
+  s = s.replace(/```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g, (m, lang, body) => {
+    codeBlocks.push('<pre><code>' + esc(body.replace(/\n+$/,'')) + '</code></pre>');
+    return '\u0000CB' + (codeBlocks.length - 1) + '\u0000';
+  });
+  s = esc(s);
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+  const out = [];
+  let para = [], listTag = null, listItems = [];
+  const flushPara = () => { if(para.length){ out.push('<p>' + para.join('<br>') + '</p>'); para = []; } };
+  const flushList = () => {
+    if(listTag){ out.push('<' + listTag + '>' + listItems.map(i => '<li>' + i + '</li>').join('') + '</' + listTag + '>'); listTag = null; listItems = []; }
+  };
+  for(const line of s.split('\n')){
+    const t = line.trim();
+    if(!t){ flushPara(); flushList(); continue; }
+    if(/^\u0000CB\d+\u0000$/.test(t)){ flushPara(); flushList(); out.push(t); continue; }
+    const ul = t.match(/^[-*·]\s+(.*)$/);
+    if(ul){ flushPara(); if(listTag !== 'ul'){ flushList(); listTag = 'ul'; } listItems.push(ul[1]); continue; }
+    const ol = t.match(/^(\d+)[.)]\s+(.*)$/);
+    if(ol){ flushPara(); if(listTag !== 'ol'){ flushList(); listTag = 'ol'; } listItems.push(ol[2]); continue; }
+    if(/^#{1,4}\s+/.test(t)){ flushPara(); flushList(); out.push('<p><strong>' + t.replace(/^#{1,4}\s+/, '') + '</strong></p>'); continue; }
+    flushList(); para.push(t);
+  }
+  flushPara(); flushList();
+  return out.join('').replace(/\u0000CB(\d+)\u0000/g, (m, i) => codeBlocks[Number(i)] || '');
+}
+
+/* ---------------- 智能助手：渲染 ---------------- */
+function sessionTitle(s){
+  const first = (s.messages || []).find(m => m.role === 'user');
+  const t = first ? String(first.content).replace(/\s+/g,' ').trim() : '';
+  return t ? (t.length > 26 ? t.slice(0, 26) + '…' : t) : '新对话';
+}
+function relTime(ts){
+  const d = Date.now() - Number(ts || 0);
+  if(d < 60000) return '刚刚';
+  if(d < 3600000) return Math.floor(d/60000) + ' 分钟前';
+  if(d < 86400000) return Math.floor(d/3600000) + ' 小时前';
+  if(d < 604800000) return Math.floor(d/86400000) + ' 天前';
+  return new Date(ts).toLocaleDateString('zh-CN');
+}
+function welcomeHTML(){
+  const llm = isLLMMode();
+  return '<div class="assist-welcome">' +
+    '<div class="icon-tile tile-indigo" data-ico="spark"></div>' +
+    '<h3>你好，我是 MCS 智能助手</h3>' +
+    '<p>可以帮你查设备在线状态、待处置报警、活动通话和分区广播，也能回答控制台功能怎么用。</p>' +
+    '<p class="hint">' + (llm ? '已连接大模型，可以直接用自然语言提问。' : '当前是规则模式：能回答常见运维问题；在「助手设置」里填 OpenAI 兼容的 API Key 后可以自由对话。') + '</p>' +
+    '</div>';
+}
+function actionsHTML(actions){
+  if(!actions || !actions.length) return '';
+  return '<div class="assist-actions">' + actions.map(a =>
+    '<button class="assist-act" onclick="assistAction(\'' + esc(a.tab || 'overview') + '\')"><span data-ico="arrow"></span>' + esc(a.label) + '</button>'
+  ).join('') + '</div>';
+}
+function msgHTML(m){
+  const isUser = m.role === 'user';
+  const copy = (!isUser && m.content && !m.streaming) ? '<button class="assist-copy" onclick="copyAssistMsg(this)">复制</button>' : '';
+  return '<div class="assist-msg' + (isUser ? ' user' : '') + '">' +
+    '<span class="av" data-ico="' + (isUser ? 'user' : 'spark') + '"></span>' +
+    '<div class="assist-bubble">' +
+      (m.streaming && !m.content ? '<span class="assist-typing"><i></i><i></i><i></i></span>' : renderMarkdown(m.content)) +
+      copy + actionsHTML(m.actions) +
+    '</div></div>';
+}
+function renderAssistSessions(){
+  const box = document.getElementById('assist-sessions');
+  if(!box) return;
+  const q = (document.getElementById('assist-search')?.value || '').trim().toLowerCase();
+  const items = assistStore.sessions.filter(s => !q || sessionTitle(s).toLowerCase().includes(q));
+  const count = document.getElementById('assist-sess-count');
+  if(count) count.textContent = String(assistStore.sessions.length);
+  if(!items.length){
+    box.innerHTML = '<div class="hint" style="padding:8px 6px;font-size:11.5px">' + (assistStore.sessions.length ? '没有匹配的会话' : '还没有会话，点「新对话」开始') + '</div>';
+    return;
+  }
+  box.innerHTML = items.map(s =>
+    '<div class="assist-sess' + (s.id === assistStore.activeId ? ' active' : '') + '" onclick="selectAssistSession(\'' + s.id + '\')">' +
+      '<span class="t">' + esc(sessionTitle(s)) + '</span>' +
+      '<span class="d">' + esc(relTime(s.ts)) + '</span>' +
+      '<button class="del" title="删除会话" onclick="deleteAssistSession(event,\'' + s.id + '\')"><span data-ico="trash"></span></button>' +
+    '</div>'
+  ).join('');
+  iconify(box);
+}
+function renderAssistThread(){
+  const th = document.getElementById('assist-thread');
+  if(!th) return;
+  const s = activeSession();
+  const msgs = s ? s.messages : [];
+  if(!msgs.length){ th.innerHTML = welcomeHTML(); iconify(th); assistStreamBubble = null; return; }
+  th.innerHTML = msgs.map(msgHTML).join('');
+  iconify(th);
+  const last = msgs[msgs.length - 1];
+  assistStreamBubble = (last && last.streaming) ? th.lastElementChild.querySelector('.assist-bubble') : null;
+  scrollAssistBottom();
+}
+function scrollAssistBottom(){
+  const th = document.getElementById('assist-thread');
+  if(th) th.scrollTop = th.scrollHeight;
+}
+function paintStream(){
+  if(!assistStreamBubble) return;
+  assistStreamBubble.innerHTML = renderMarkdown(assistStreamText) +
+    '<span class="assist-typing" style="margin-left:6px"><i></i><i></i><i></i></span>';
+  scrollAssistBottom();
+}
+
+/* ---------------- 智能助手：面板控制 ---------------- */
+function openAssistant(){
+  loadAssistConfig();
+  const panel = document.getElementById('assist-panel');
+  const mask = document.getElementById('assist-mask');
+  if(!panel) return;
+  panel.hidden = false;
+  if(mask) mask.hidden = false;
+  renderAssistSessions();
+  renderAssistThread();
+  updateAssistMode();
+  renderQuick();
+  setTimeout(() => document.getElementById('assist-input')?.focus(), 60);
+}
+function closeAssistant(){
+  const panel = document.getElementById('assist-panel');
+  const mask = document.getElementById('assist-mask');
+  if(panel) panel.hidden = true;
+  if(mask) mask.hidden = true;
+  // 只收起面板，不打断正在生成的回答；需要中断请点输入框右侧的“停止”。
+}
+function renderQuick(){
+  const box = document.getElementById('assist-quick');
+  if(!box) return;
+  box.innerHTML = ASSIST_QUICK.map((q, i) =>
+    '<button class="chip" onclick="assistAsk(' + i + ')">' + esc(q.label) + '</button>'
+  ).join('');
+}
+function assistAsk(i){
+  const q = ASSIST_QUICK[i];
+  if(!q) return;
+  const input = document.getElementById('assist-input');
+  if(input) input.value = q.text;
+  sendAssist();
+}
+function newAssistSession(){
+  const s = {id:'s' + Date.now().toString(36), title:'新对话', ts:Date.now(), messages:[]};
+  assistStore.sessions.unshift(s);
+  assistStore.activeId = s.id;
+  saveAssistStore();
+  renderAssistSessions();
+  renderAssistThread();
+  document.getElementById('assist-input')?.focus();
+}
+function selectAssistSession(id){
+  assistStore.activeId = id;
+  saveAssistStore();
+  renderAssistSessions();
+  renderAssistThread();
+}
+function deleteAssistSession(ev, id){
+  ev.stopPropagation();
+  const i = assistStore.sessions.findIndex(s => s.id === id);
+  if(i < 0) return;
+  assistStore.sessions.splice(i, 1);
+  if(assistStore.activeId === id) assistStore.activeId = assistStore.sessions[0]?.id || null;
+  saveAssistStore();
+  renderAssistSessions();
+  renderAssistThread();
+}
+function copyAssistMsg(btn){
+  const bubble = btn.closest('.assist-bubble');
+  const copyBtn = btn;
+  btn.remove();
+  const text = bubble.textContent.trim();
+  navigator.clipboard?.writeText(text).then(() => {
+    copyBtn.textContent = '已复制';
+  }).catch(() => {}).finally(() => {
+    setTimeout(() => { bubble.appendChild(copyBtn); copyBtn.textContent = '复制'; }, 1200);
+  });
+}
+function assistAction(tab){
+  closeAssistant();
+  if(tab === '__settings'){ openAssistSettings(); return; }
+  if(typeof showTab === 'function') showTab(tab);
+}
+
+/* ---------------- 智能助手：会话与上下文 ---------------- */
+async function buildAssistantContext(){
+  const ctx = {version:'', uptime_s:0, devices_total:0, devices_online:0, pending_alarms:0, active_calls:0, zones:[], offline:[], recent_alarms:[]};
+  const t = num('total'), o = num('online');
+  ctx.devices_total = t === null ? 0 : t;
+  ctx.devices_online = o === null ? 0 : o;
+  ctx.pending_alarms = num('pending') || 0;
+  ctx.active_calls = num('active') || 0;
+  const verText = document.getElementById('app-version')?.textContent || '';
+  ctx.version = verText.replace(/^MCS\s*[·:]?\s*/, '').trim();
+  try{ if(Array.isArray(zoneConfigs)) ctx.zones = zoneConfigs.map(z => z.name || z.id).filter(Boolean); }catch(e){}
+  try{
+    if(Array.isArray(deviceItems)){
+      ctx.offline = deviceItems.filter(d => !d.online).slice(0, 8).map(d => ({
+        ext:d.ext, name:d.name || '', zone:d.zone || ''
+      }));
+    }
+  }catch(e){}
+  try{
+    const a = await getJSON('/api/v1/alarms?limit=8');
+    const items = a.items || a || [];
+    ctx.recent_alarms = items.slice(0, 8).map(x => ({
+      time: String(x.created_at || x.time || '').replace('T',' ').slice(0,19),
+      from: x.from || x.ext || '',
+      status: x.status || '',
+      zone: x.zone || ''
+    }));
+  }catch(e){}
+  return ctx;
+}
+
+function pushMsg(session, msg){
+  session.messages.push(msg);
+  session.ts = Date.now();
+  if(session.title === '新对话') session.title = sessionTitle(session);
+  saveAssistStore();
+}
+
+async function sendAssist(){
+  if(assistBusy) return;
+  const input = document.getElementById('assist-input');
+  const text = (input?.value || '').trim();
+  if(!text) return;
+  const session = ensureSession();
+  if(input) input.value = '';
+  pushMsg(session, {role:'user', content:text, ts:Date.now()});
+  renderAssistSessions();
+  const placeholder = {role:'assistant', content:'', ts:Date.now(), streaming:true};
+  pushMsg(session, placeholder);
+  renderAssistThread();
+  assistStreamText = '';
+  scrollAssistBottom();
+
+  if(isLLMMode()){
+    await streamAssist(session, placeholder);
+  }else{
+    const ans = await ruleAnswer(text);
+    placeholder.content = ans.content;
+    placeholder.actions = ans.actions;
+    placeholder.streaming = false;
+    saveAssistStore();
+    renderAssistThread();
+    renderAssistSessions();
+  }
+}
+
+function setBusy(v){
+  assistBusy = v;
+  const send = document.getElementById('assist-send');
+  const stop = document.getElementById('assist-stop');
+  if(send) send.disabled = v;
+  if(stop) stop.hidden = !v;
+}
+
+async function streamAssist(session, placeholder){
+  setBusy(true);
+  const controller = new AbortController();
+  assistAbort = controller;
+  let failed = '';
+  try{
+    const history = session.messages
+      .filter(m => !m.streaming && (m.role === 'user' || (m.role === 'assistant' && m.content)))
+      .slice(-12)
+      .map(m => ({role:m.role, content:m.content}));
+    const context = await buildAssistantContext();
+    const res = await fetch('/api/v1/assistant/chat', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({messages:history, context}),
+      signal: controller.signal
+    });
+    if(!res.ok){
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.message || ('HTTP ' + res.status));
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while(true){
+      const {value, done} = await reader.read();
+      if(done) break;
+      buf += decoder.decode(value, {stream:true});
+      let idx;
+      while((idx = buf.indexOf('\n\n')) >= 0){
+        const chunk = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        for(const line of chunk.split('\n')){
+          if(!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if(!payload || payload === '[DONE]') continue;
+          let ev = null;
+          try{ ev = JSON.parse(payload); }catch(e){ continue; }
+          if(ev.type === 'delta'){ assistStreamText += ev.content || ''; paintStream(); }
+          else if(ev.type === 'error'){ failed = ev.message || '上游返回错误'; }
+        }
+      }
+    }
+  }catch(e){
+    if(e && e.name === 'AbortError') failed = '';
+    else failed = (e && e.message) ? e.message : String(e);
+  }finally{
+    assistAbort = null;
+    setBusy(false);
+    placeholder.streaming = false;
+    placeholder.content = assistStreamText || failed || '（没有返回内容）';
+    if(failed && assistStreamText) placeholder.content += '\n\n错误：' + failed;
+    else if(failed) placeholder.content = '调用大模型失败：' + failed + '\n\n可以检查「助手设置」里的接口地址、模型名和 API Key，或先用规则模式。';
+    if(!failed && !assistStreamText) placeholder.content = '（模型没有返回内容，请重试）';
+    saveAssistStore();
+    renderAssistThread();
+    renderAssistSessions();
+  }
+}
+
+function stopAssist(silent){
+  if(assistAbort){
+    try{ assistAbort.abort(); }catch(e){}
+  }
+  if(!silent) setBusy(false);
+}
+
+/* ---------------- 智能助手：规则模式 ---------------- */
+function has(text, words){ return words.some(w => text.includes(w)); }
+
+async function ruleAnswer(text){
+  const t = String(text).toLowerCase();
+  const total = num('total'), online = num('online');
+  const loginHint = {label:'配置 API Key', tab:'__settings'};
+
+  if(has(t, ['你好','您好','hi','hello','在吗','你是谁','能做什么','帮助'])){
+    return {
+      content:'我是 **MCS 智能助手**，可以帮你：\n\n- 查设备：在线/离线数量、离线的分机\n- 查报警：待处置的报警事件\n- 查通话：当前活动通话与最近话单\n- 讲功能：设备、报警、广播、会议怎么用\n\n直接说需求即可，例如「现在有多少设备在线」。',
+      actions:[{label:'看一眼总览', tab:'overview'}, {label:'打开设备管理', tab:'devices'}]
+    };
+  }
+
+  if(has(t, ['设备','话机','在线','离线','终端','注册'])){
+    let offline = [];
+    try{ if(Array.isArray(deviceItems)) offline = deviceItems.filter(d => !d.online); }catch(e){}
+    let body = '当前共 **' + (total ?? '—') + '** 台设备，在线 **' + (online ?? '—') + '** 台';
+    if(total && online !== null) body += '（在线率 ' + Math.round(online * 100 / total) + '%）';
+    body += '。';
+    if(offline.length){
+      body += '\n\n离线设备（最多列 8 台）：\n' + offline.slice(0, 8).map(d =>
+        '- ' + d.ext + ' ' + (d.name || '未命名') + (d.zone ? '（' + d.zone + '）' : '')
+      ).join('\n');
+      body += '\n\n离线常见原因：话机断网/断电、SIP 密码被改、注册服务器地址填错、授权话机数已满。';
+    }else if(total){
+      body += '\n\n目前没有离线设备。';
+    }
+    return {content:body, actions:[{label:'打开设备管理', tab:'devices'}]};
+  }
+
+  if(has(t, ['报警','告警','紧急','求救','处置'])){
+    let items = [];
+    try{
+      const a = await getJSON('/api/v1/alarms?limit=10');
+      items = a.items || a || [];
+    }catch(e){}
+    const pending = items.filter(x => x.status === 'pending' || x.status === 'ringing' || x.status === 'answered');
+    if(!pending.length){
+      return {content:'当前没有待处置的报警。待处置数量：**' + (num('pending') ?? 0) + '**。\n\n报警会以红色横幅 + 提示音弹出，也可以在「报警」页面查看历史。', actions:[{label:'打开报警页', tab:'alarms'}]};
+    }
+    return {
+      content:'当前有 **' + pending.length + '** 条未闭环的报警：\n\n' + pending.slice(0, 8).map(x => {
+        const st = (typeof alarmState === 'function') ? alarmState(x.status) : (x.status || '');
+        return '- ' + String(x.created_at || x.time || '').replace('T',' ').slice(5,19) + ' · ' + (x.from_name || x.from || x.ext || '未知') + ' · ' + st;
+      }).join('\n') + '\n\n在「报警」页面可以点「关闭」完成处置。',
+      actions:[{label:'去处置报警', tab:'alarms'}]
+    };
+  }
+
+  if(has(t, ['通话','呼叫','电话','对讲','视频','振铃','接听'])){
+    const active = num('active') ?? 0;
+    if(!active) return {content:'当前没有正在进行的通话（活动通话 **0**）。\n\n话单和录音在「通话与对讲」页面，最近的录音可以直接在线播放。', actions:[{label:'打开通话与对讲', tab:'calls'}]};
+    return {content:'当前有 **' + active + '** 路活动通话。\n\n在「通话与对讲」页面可以看主被叫、时长，并对门口机做实时视频、开锁、抓拍。', actions:[{label:'查看活动通话', tab:'calls'}]};
+  }
+
+  if(has(t, ['广播','tts','播报','喊话','寻呼','分区'])){
+    return {
+      content:'广播有两种用法：\n\n1. **TTS 广播**：在「广播」页选分区 → 填播报文本 → 点「TTS 广播」，服务器合成语音后推给分区终端（需先在「TTS 设置」里配好服务）。\n2. **实时寻呼**：网页点「开始网页寻呼」用麦克风喊话；话机也可以直接拨分区短号（如 5001）。\n\n优先级：紧急 > 实时 > 通知 > 背景音乐，高优先级会抢占正在播放的广播。',
+      actions:[{label:'打开广播页', tab:'broadcast'}, {label:'TTS 设置', tab:'tts'}]
+    };
+  }
+
+  if(has(t, ['会议','混音','多方'])){
+    return {content:'会议功能在「会议」页：话机拨会议短号即可加入；管理员可以创建房间、设置方数和录音，网页也能用麦克风/摄像头加入（需要 HTTPS 或本机访问）。', actions:[{label:'打开会议页', tab:'conference'}]};
+  }
+
+  if(has(t, ['日志','排错','排查','报错','486','失败','错误'])){
+    return {content:'「实时日志」页面会通过 WebSocket 推送服务器日志，最近的 2000 条都保留在内存里。\n\n排查呼叫问题常用：按关键字过滤分机号、勾选「隐藏 HTTP 轮询」、看 486/408 之类响应码；也可以点「下载当前日志」发给厂商。', actions:[{label:'打开实时日志', tab:'logs'}]};
+  }
+
+  if(has(t, ['版本','重启','系统','授权','许可','升级'])){
+    const ver = (document.getElementById('app-version')?.textContent || '').replace(/^MCS\s*[·:]?\s*/, '').trim();
+    return {content:'当前版本：**' + (ver || '未知') + '**。\n\n- 系统设置：「配置 → 系统设置」，修改监听地址/证书/STUN 后需要重启生效\n- 授权管理：机器码 + 激活码绑定话机数量\n- 系统信息：版本、运行时长、抓包与分区', actions:[{label:'打开系统信息', tab:'system'}, {label:'打开系统设置', tab:'settings'}]};
+  }
+
+  return {
+    content:'这一句我还没法在本地规则里回答（当前是**规则模式**）。\n\n我熟悉这些：设备在线情况、待处置报警、活动通话、广播/寻呼、会议、日志排错、版本与授权。\n\n想要自由对话，请在「助手设置」里填一个 OpenAI 兼容的 API Key（DeepSeek / OpenAI / 千问 / Kimi / 本地 Ollama 都可以）。',
+    actions:[loginHint, {label:'打开总览', tab:'overview'}]
+  };
+}
+
+/* ---------------- 智能助手：设置 ---------------- */
+function renderPresets(){
+  const box = document.getElementById('assist-presets');
+  if(!box || box.dataset.done) return;
+  box.dataset.done = '1';
+  box.innerHTML = '<span class="hint" style="align-self:center;margin-right:2px">常用服务商：</span>' +
+    ASSIST_PRESETS.map((p, i) => '<button class="preset" onclick="applyAssistPreset(' + i + ')">' + esc(p.name) + '</button>').join('');
+}
+function applyAssistPreset(i){
+  const p = ASSIST_PRESETS[i];
+  if(!p) return;
+  const base = document.getElementById('assist-base');
+  const model = document.getElementById('assist-model');
+  if(base) base.value = p.base;
+  if(model) model.value = p.model;
+  document.getElementById('assist-key')?.focus();
+}
+function openAssistSettings(){
+  const modal = document.getElementById('assist-settings');
+  if(!modal) return;
+  modal.hidden = false;
+  renderPresets();
+  loadAssistConfig();
+}
+function closeAssistSettings(){
+  const modal = document.getElementById('assist-settings');
+  if(modal) modal.hidden = true;
+}
+async function loadAssistConfig(){
+  const msg = document.getElementById('assist-cfg-msg');
+  try{
+    const d = await getJSON('/api/v1/assistant/config');
+    assistCfg = d || assistCfg;
+    fillAssistForm(d);
+    updateAssistMode();
+    if(msg) msg.textContent = '';
+  }catch(e){
+    assistCfg = {enabled:true, base_url:'', model:'', has_api_key:false};
+    updateAssistMode();
+    if(msg) msg.textContent = '读取配置失败（' + e.message + '），当前使用规则模式';
+  }
+}
+function fillAssistForm(d){
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+  const chk = (id, v) => { const el = document.getElementById(id); if(el) el.checked = !!v; };
+  set('assist-base', d.base_url || '');
+  set('assist-model', d.model || '');
+  set('assist-temp', d.temperature == null ? '0.3' : d.temperature);
+  set('assist-maxtok', d.max_tokens == null ? '800' : d.max_tokens);
+  set('assist-sysprompt', d.system_prompt || '');
+  chk('assist-enabled', d.enabled !== false);
+  const key = document.getElementById('assist-key');
+  if(key) key.placeholder = d.has_api_key ? '已保存密钥，留空表示不修改' : '粘贴 API Key，例如 sk-…';
+  const state = document.getElementById('assist-cfg-state');
+  if(state){
+    state.textContent = d.has_api_key ? '已配置密钥' : '未配置密钥';
+    state.classList.toggle('chip-soft', !!d.has_api_key);
+  }
+  const admin = (typeof currentRole === 'string') ? currentRole === 'admin' : true;
+  ['assist-base','assist-model','assist-key','assist-temp','assist-maxtok','assist-sysprompt','assist-enabled'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.disabled = !admin;
+  });
+  const note = document.querySelector('#assist-settings .set-note');
+  if(note && !admin && !note.querySelector('.ro-hint')){
+    note.insertAdjacentHTML('beforeend', '<br><strong class="ro-hint">当前账号不是管理员，只能查看配置，如需修改请找管理员。</strong>');
+  }
+  const actions = document.querySelector('#assist-settings .assist-set-actions');
+  if(actions) actions.hidden = !admin;
+}
+async function saveAssistConfig(){
+  const msg = document.getElementById('assist-cfg-msg');
+  const body = {
+    enabled: !!document.getElementById('assist-enabled')?.checked,
+    base_url: (document.getElementById('assist-base')?.value || '').trim(),
+    model: (document.getElementById('assist-model')?.value || '').trim(),
+    temperature: Number(document.getElementById('assist-temp')?.value || 0.3),
+    max_tokens: Number(document.getElementById('assist-maxtok')?.value || 800),
+    system_prompt: document.getElementById('assist-sysprompt')?.value || ''
+  };
+  const key = (document.getElementById('assist-key')?.value || '').trim();
+  if(key) body.api_key = key;
+  if(msg) msg.textContent = '保存中…';
+  try{
+    const res = await fetch('/api/v1/assistant/config', {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+    });
+    const d = await res.json().catch(() => ({}));
+    if(!res.ok) throw new Error(d.message || ('HTTP ' + res.status));
+    assistCfg = d;
+    const keyEl = document.getElementById('assist-key');
+    if(keyEl) keyEl.value = '';
+    fillAssistForm(d);
+    updateAssistMode();
+    if(msg) msg.textContent = '已保存' + (d.has_api_key ? '，可以直接对话了' : '（还没有密钥，仍为规则模式）');
+  }catch(e){
+    if(msg) msg.textContent = '保存失败：' + e.message;
+  }
+}
+async function testAssistConfig(){
+  const msg = document.getElementById('assist-cfg-msg');
+  if(msg) msg.textContent = '正在测试连接…';
+  try{
+    const res = await fetch('/api/v1/assistant/test', {method:'POST'});
+    const d = await res.json().catch(() => ({}));
+    if(!res.ok) throw new Error(d.message || ('HTTP ' + res.status));
+    if(msg) msg.textContent = '连接正常 · ' + (d.model || '模型') + ' · ' + (d.latency_ms || 0) + 'ms';
+  }catch(e){
+    if(msg) msg.textContent = '连接失败：' + e.message;
+  }
+}
+async function clearAssistKey(){
+  const msg = document.getElementById('assist-cfg-msg');
+  if(!confirm('确定清除已保存的 API Key？清除后回到规则模式。')) return;
+  try{
+    const res = await fetch('/api/v1/assistant/config', {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({clear_api_key:true})
+    });
+    const d = await res.json().catch(() => ({}));
+    if(!res.ok) throw new Error(d.message || ('HTTP ' + res.status));
+    assistCfg = d;
+    fillAssistForm(d);
+    updateAssistMode();
+    if(msg) msg.textContent = '密钥已清除';
+  }catch(e){
+    if(msg) msg.textContent = '清除失败：' + e.message;
+  }
+}
+
+/* ---------------- 初始化 ---------------- */
+function init(){
+  assistStore = loadAssistStore();
+  document.documentElement.removeAttribute('data-theme-boot');
+  applyTheme(themeMode());
+  iconify(document);
+  tickClock();
+  setInterval(tickClock, 1000);
+  syncUserChip();
+  setInterval(syncUserChip, 2000);
+  syncCardNumbers();
+
+  // 总览页的“最近报警 / 最近通话”跟随原有渲染函数刷新
+  try{
+    const origAlarms = window.renderAlarms;
+    if(typeof origAlarms === 'function'){
+      window.renderAlarms = function(d){ const r = origAlarms.apply(this, arguments); renderOverviewAlarms(d); return r; };
+    }
+    const origCDR = window.renderCDR;
+    if(typeof origCDR === 'function'){
+      window.renderCDR = function(d){ const r = origCDR.apply(this, arguments); renderOverviewCDR(d); return r; };
+    }
+  }catch(e){}
+
+  // 角色变化时同步头像信息
+  try{
+    const orig = window.applyRoleUI;
+    if(typeof orig === 'function'){
+      window.applyRoleUI = function(){ const r = orig.apply(this, arguments); syncUserChip(); loadAssistConfig(); return r; };
+    }
+  }catch(e){}
+
+  document.querySelectorAll('#theme-seg button').forEach(btn => {
+    btn.addEventListener('click', () => setTheme(btn.getAttribute('data-theme-mode') || 'system'));
+  });
+
+  try{
+    const obs = new MutationObserver(syncCardNumbers);
+    ['total','online','rate'].forEach(id => {
+      const el = document.getElementById(id);
+      if(el) obs.observe(el, {childList:true, characterData:true, subtree:true});
+    });
+  }catch(e){}
+
+  // 助手输入框
+  const input = document.getElementById('assist-input');
+  if(input){
+    input.addEventListener('keydown', ev => {
+      if(ev.key === 'Enter' && !ev.shiftKey){ ev.preventDefault(); sendAssist(); }
+    });
+    input.addEventListener('input', () => {
+      if(input.scrollHeight < 150){ input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 150) + 'px'; }
+    });
+  }
+  const search = document.getElementById('assist-search');
+  if(search) search.addEventListener('input', renderAssistSessions);
+
+  document.addEventListener('keydown', ev => {
+    if(ev.key === 'Escape'){
+      const st = document.getElementById('assist-settings');
+      if(st && !st.hidden){ closeAssistSettings(); return; }
+      const p = document.getElementById('assist-panel');
+      if(p && !p.hidden) closeAssistant();
+    }
+  });
+
+  // 首次打开助手时读取一次配置，决定模式
+  if(typeof getJSON === 'function'){
+    getJSON('/api/v1/assistant/config').then(d => { assistCfg = d || assistCfg; updateAssistMode(); }).catch(() => { updateAssistMode(); });
+  }
+  renderQuick();
+}
+
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+// 暴露给内联事件
+window.openAssistant = openAssistant;
+window.closeAssistant = closeAssistant;
+window.newAssistSession = newAssistSession;
+window.selectAssistSession = selectAssistSession;
+window.deleteAssistSession = deleteAssistSession;
+window.openAssistSettings = openAssistSettings;
+window.closeAssistSettings = closeAssistSettings;
+window.saveAssistConfig = saveAssistConfig;
+window.testAssistConfig = testAssistConfig;
+window.clearAssistKey = clearAssistKey;
+window.sendAssist = sendAssist;
+window.stopAssist = stopAssist;
+window.assistAsk = assistAsk;
+window.assistAction = assistAction;
+window.copyAssistMsg = copyAssistMsg;
+window.applyAssistPreset = applyAssistPreset;
+window.setTheme = setTheme;
+window.loadAssistConfig = loadAssistConfig;
+window.assistState = function(){ return {cfg:assistCfg, mode:isLLMMode() ? 'llm' : 'rule'}; };
+})();
 </script>
 </body>
 </html>
