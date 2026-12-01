@@ -138,6 +138,43 @@ h1,h2,h3,p{margin:0}
 }
 .tb-ghost:hover{background:rgba(255,255,255,.16)}
 .tb-user{display:flex;align-items:center;gap:9px;padding:4px 10px 4px 5px;border-radius:var(--radius-pill);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14)}
+/* 账号 + 退出合并成一个下拉 */
+.tb-account{position:relative}
+.tb-account-btn{
+  display:flex;align-items:center;gap:9px;height:38px;padding:0 10px 0 4px;cursor:pointer;
+  border-radius:var(--radius-pill);border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.12);
+  color:#fff;transition:background .15s ease,border-color .15s ease;
+}
+.tb-account-btn:hover{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.3)}
+.tb-account-btn.open{background:rgba(255,255,255,.26);border-color:rgba(255,255,255,.42)}
+.tb-account-meta{display:flex;flex-direction:column;line-height:1.15;text-align:left}
+.tb-account-meta strong{font-size:12px;font-weight:600;white-space:nowrap}
+.tb-account-meta small{font-size:10px;color:rgba(255,255,255,.65)}
+.tb-account-btn .caret{
+  width:0;height:0;margin-left:2px;opacity:.75;
+  border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;
+}
+.tb-account-menu{
+  position:absolute;top:calc(100% + 10px);right:0;min-width:216px;z-index:78;
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow-lg);padding:7px;display:flex;flex-direction:column;gap:2px;
+  animation:menuIn .14s ease;color:var(--text);
+}
+.acc-head{display:flex;align-items:center;gap:10px;padding:7px 9px 11px;border-bottom:1px solid var(--line);margin-bottom:5px}
+.acc-head strong{display:block;font-size:13px;font-weight:650;line-height:1.3}
+.acc-head small{font-size:11px;color:var(--muted)}
+.avatar.lg{width:34px;height:34px;font-size:13px}
+.acc-item{
+  display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;color:var(--text-2);
+  padding:9px 10px;border-radius:9px;cursor:pointer;font-size:13px;text-align:left;white-space:nowrap;
+  transition:background .14s ease,color .14s ease;
+}
+.acc-item [data-ico]{width:16px;height:16px;color:var(--faint)}
+.acc-item:hover{background:var(--surface-2);color:var(--text)}
+.acc-item:hover [data-ico]{color:var(--brand-2)}
+.acc-item.danger{color:var(--danger)}
+.acc-item.danger [data-ico]{color:var(--danger)}
+.acc-item.danger:hover{background:var(--danger-soft)}
 .avatar{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(140deg,#818cf8,#a78bfa);flex:0 0 auto}
 .tb-user-meta{display:flex;flex-direction:column;line-height:1.15}
 .tb-user-meta strong{font-size:12px;font-weight:600;white-space:nowrap}
@@ -638,7 +675,7 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
 @media (max-width:1320px){
   .tb-nav .nav-item{padding:8px 10px;font-size:12.5px}
   .nav-item [data-ico]{display:none}
-  .tb-user-meta{display:none}
+  .tb-account-meta{display:none}
 }
 @media (max-width:1180px){
   .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -663,7 +700,8 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
   .assist-side-foot{display:none}
   .topbar{height:auto;min-height:var(--topbar-h);flex-wrap:wrap;padding:8px 12px;gap:10px}
   .tb-clock{display:none}
-  .tb-user{display:none}
+  .tb-account-meta{display:none}
+  .tb-account-btn{padding:0 6px;height:34px}
   .assist-fab{top:auto;bottom:18px;right:14px;transform:none;flex-direction:row;border-radius:var(--radius-pill);padding:11px 16px}
   .assist-resize{display:none}
   .assist-fab-label{writing-mode:horizontal-tb}
@@ -707,45 +745,140 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
 .table-wrap{padding:0 18px 16px;overflow-x:auto}
 
 
-/* ---------- 登录页：左右分栏 ---------- */
+/* ---------- 登录页：左侧动效 + 右侧表单 ---------- */
 .login-modal{
+  position:fixed;inset:0;z-index:90;padding:0;backdrop-filter:none;
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
+  place-items:stretch;align-items:stretch;justify-items:stretch;
+  background:var(--surface);animation:none;
+}
+.login-visual{
+  position:relative;overflow:hidden;display:flex;flex-direction:column;
+  padding:34px 46px 26px;color:#fff;
   background:
-    radial-gradient(900px 460px at 14% -10%,rgba(99,102,241,.45),transparent 60%),
-    radial-gradient(760px 420px at 92% 106%,rgba(139,92,246,.42),transparent 58%),
-    linear-gradient(140deg,#0b1024,#1b1b4b 55%,#2a1758);
+    radial-gradient(720px 520px at 10% 4%,rgba(99,102,241,.85),transparent 58%),
+    radial-gradient(640px 520px at 92% 96%,rgba(168,85,247,.78),transparent 60%),
+    radial-gradient(520px 380px at 82% 4%,rgba(34,211,238,.28),transparent 62%),
+    linear-gradient(140deg,#1e1b4b 0%,#312e81 34%,#4c1d95 74%,#5b21b6 100%);
 }
-.modal-card.login{
-  width:min(880px,95vw);padding:0;display:grid;grid-template-columns:1.04fr 1fr;
-  overflow:hidden;border:1px solid rgba(255,255,255,.08);
+.lv-grid{
+  position:absolute;inset:0;pointer-events:none;opacity:.55;
+  background-image:
+    linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px);
+  background-size:46px 46px;
+  mask-image:radial-gradient(680px 480px at 38% 46%,#000 20%,transparent 78%);
+  -webkit-mask-image:radial-gradient(680px 480px at 38% 46%,#000 20%,transparent 78%);
 }
-.login-hero{
-  position:relative;padding:34px 30px;color:#fff;display:flex;flex-direction:column;gap:13px;
-  background:linear-gradient(155deg,#4f46e5,#6d5ef0 52%,#8b5cf6);
-}
-.login-hero::after{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(420px 220px at 100% 0,rgba(255,255,255,.24),transparent 62%);
-}
-.login-hero > *{position:relative}
-.login-hero h2{font-size:21px;line-height:1.4;font-weight:750;letter-spacing:-.01em;margin-top:8px}
-.login-hero p{font-size:12.5px;color:rgba(255,255,255,.8);line-height:1.85}
-.login-points{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
-.login-points li{display:flex;align-items:center;gap:9px;font-size:12.5px;color:rgba(255,255,255,.92)}
-.login-points li [data-ico]{width:15px;height:15px;opacity:.85}
-.login-hero-foot{margin-top:auto;font-size:11px;color:rgba(255,255,255,.62);letter-spacing:.02em}
+.lv-glow{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5;pointer-events:none;animation:lvFloat 14s ease-in-out infinite}
+.lv-glow.g1{width:340px;height:340px;left:-70px;top:-60px;background:#818cf8}
+.lv-glow.g2{width:460px;height:460px;right:-140px;bottom:-160px;background:#c084fc;animation-delay:-6s}
+@keyframes lvFloat{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(24px,-28px,0) scale(1.08)}}
+.lv-top,.lv-main,.lv-foot{position:relative;z-index:2}
 .login-brand{display:flex;align-items:center;gap:11px}
-.login-brand .brand-mark{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.34);box-shadow:none}
+.login-brand .brand-mark{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.34);box-shadow:none}
 .login-brand strong{display:block;font-size:15px;line-height:1.2;color:#fff}
 .login-brand span{display:block;font-size:10.5px;color:rgba(255,255,255,.72);letter-spacing:.08em;margin-top:2px}
-.login-form{padding:34px 32px;display:flex;flex-direction:column;justify-content:center}
-.login-form h2{font-size:20px;font-weight:750;letter-spacing:-.01em}
-.login-form .desc{color:var(--muted);font-size:12.5px;margin:5px 0 18px}
-.login-tip{display:flex;align-items:center;gap:6px;margin-top:18px;font-size:11px;color:var(--muted)}
-.login-tip [data-ico]{width:13px;height:13px}
-@media (max-width:760px){
-  .modal-card.login{grid-template-columns:1fr;width:min(420px,94vw)}
-  .login-hero{display:none}
-  .login-form{padding:26px 22px}
+.lv-main{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;max-width:560px;padding:10px 0}
+.lv-main h2{font-size:29px;line-height:1.36;font-weight:800;letter-spacing:-.02em;margin:0 0 12px;text-shadow:0 2px 22px rgba(23,16,66,.4)}
+.lv-main p{font-size:13.5px;line-height:1.85;color:rgba(255,255,255,.82);max-width:432px;margin:0}
+.lv-art{margin:16px 0 6px;width:100%;max-width:470px}
+.lv-art svg{width:100%;height:auto;display:block;overflow:visible}
+.lv-node rect{fill:rgba(255,255,255,.14);stroke:rgba(255,255,255,.42);stroke-width:1}
+.lv-node.center rect{fill:rgba(255,255,255,.2);stroke:rgba(255,255,255,.7)}
+.lv-label{fill:rgba(255,255,255,.7);font-size:11px;text-anchor:middle;letter-spacing:.02em}
+.lv-pulse .ring{fill:none;stroke:rgba(255,255,255,.34);stroke-width:1;transform-box:fill-box;transform-origin:center;animation:lvPulse 3.4s ease-out infinite}
+.lv-pulse .r2{animation-delay:1.13s}
+.lv-pulse .r3{animation-delay:2.26s}
+@keyframes lvPulse{0%{transform:scale(.82);opacity:.55}70%{opacity:0}100%{transform:scale(1.65);opacity:0}}
+.lv-pkts .pkt{fill:#a5f3fc;filter:drop-shadow(0 0 6px rgba(165,243,252,.9));animation:lvPkt 3.2s linear infinite}
+.lv-pkts .p1{animation-name:lvPktA}
+.lv-pkts .p2{animation-name:lvPktB;animation-delay:-.8s}
+.lv-pkts .p3{animation-name:lvPktC;animation-delay:-1.6s}
+.lv-pkts .p4{animation-name:lvPktD;animation-delay:-2.4s}
+@keyframes lvPktA{0%{transform:translate(0,0);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translate(170px,98px);opacity:0}}
+@keyframes lvPktB{0%{transform:translate(0,0);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translate(-170px,98px);opacity:0}}
+@keyframes lvPktC{0%{transform:translate(0,0);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translate(170px,-98px);opacity:0}}
+@keyframes lvPktD{0%{transform:translate(0,0);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translate(-170px,-98px);opacity:0}}
+.lv-links path{animation:lvDash 2.6s linear infinite}
+@keyframes lvDash{to{stroke-dashoffset:-44}}
+.lv-points{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:8px 0 0;padding:0}
+.lv-points li{
+  display:inline-flex;align-items:center;gap:6px;font-size:12px;color:rgba(255,255,255,.92);
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);
+  padding:6px 11px;border-radius:var(--radius-pill);backdrop-filter:blur(4px);
+}
+.lv-points li [data-ico]{width:13px;height:13px;opacity:.9}
+.lv-foot{font-size:11px;color:rgba(255,255,255,.55);letter-spacing:.02em}
+
+.login-card{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:36px clamp(20px,3vw,48px) 54px;border-left:1px solid var(--line);
+  overflow:auto;
+  background:
+    radial-gradient(560px 380px at 88% 6%,rgba(99,102,241,.10),transparent 62%),
+    radial-gradient(520px 360px at 6% 96%,rgba(139,92,246,.10),transparent 60%),
+    var(--surface-2);
+}
+.lc-inner{
+  width:100%;max-width:404px;margin:0 auto;background:var(--surface);
+  border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
+  padding:32px 30px 26px;
+}
+.lc-head h2{font-size:25px;font-weight:800;letter-spacing:-.025em;color:var(--text)}
+.lc-head p{color:var(--muted);font-size:13px;margin:7px 0 26px}
+.login-field{
+  display:flex;align-items:center;gap:9px;padding:0 12px;min-height:46px;
+  border-radius:12px;border:1px solid var(--line-2);background:var(--surface-2);
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+.login-field:focus-within{border-color:var(--brand-2);box-shadow:var(--ring);background:var(--surface)}
+.login-field [data-ico]{width:16px;height:16px;color:var(--faint)}
+.login-field input{
+  flex:1 1 auto;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;
+  padding:0!important;height:46px!important;min-height:46px!important;font-size:13.5px;
+}
+.pw-eye{
+  width:30px;height:30px;flex:0 0 auto;display:grid;place-items:center;cursor:pointer;
+  border:0;border-radius:8px;background:transparent;color:var(--faint);
+  transition:background .14s ease,color .14s ease;
+}
+.pw-eye:hover{background:var(--surface-3);color:var(--text)}
+.pw-eye [data-ico]{width:16px;height:16px}
+.lc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 4px}
+.lc-note{font-size:11px;color:var(--faint);white-space:nowrap}
+.sw.small{font-size:12.5px}
+.sw.small .track{width:34px;height:20px}
+.sw.small .track::after{width:14px;height:14px;top:3px;left:3px}
+.sw.small input:checked+.track::after{transform:translateX(14px)}
+.lc-submit{width:100%;height:46px;font-size:14px;font-weight:650;border-radius:12px;margin-top:10px}
+.lc-submit:disabled{opacity:.72;cursor:default;transform:none}
+.lc-msg{min-height:18px;display:block;margin-top:10px;font-size:12px;color:var(--danger)}
+.lc-tip{display:flex;align-items:center;gap:6px;margin-top:16px;font-size:11.5px;color:var(--muted)}
+.lc-tip [data-ico]{width:13px;height:13px;flex:0 0 auto}
+.lc-foot{position:absolute;left:0;right:0;bottom:16px;text-align:center;font-size:11px;color:var(--faint)}
+@media (max-height:820px){
+  .lv-main h2{font-size:25px}
+  .lv-art{max-width:400px;margin:10px 0 2px}
+  .lv-main p{font-size:12.5px}
+}
+@media (max-height:700px){
+  .lv-art{display:none}
+  .lv-points{display:none}
+  .login-visual{padding:26px 40px 20px}
+}
+@media (max-width:900px){
+  .login-modal{grid-template-columns:minmax(0,1fr)}
+  .login-visual{display:none}
+  .login-card{
+    padding:26px 16px;border-left:0;
+    background:
+      radial-gradient(520px 300px at 50% -8%,rgba(99,102,241,.20),transparent 70%),
+      radial-gradient(420px 280px at 100% 108%,rgba(139,92,246,.16),transparent 66%),
+      var(--surface-2);
+  }
+  .lc-inner{padding:26px 20px 20px}
+  .lc-foot{position:static;margin-top:18px}
 }
 
 /* ---------- 补充：助手欢迎态 ---------- */
@@ -776,39 +909,147 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
 </head>
 <body>
 <div id="login-modal" class="modal login-modal" hidden>
-  <div class="modal-card login">
-    <aside class="login-hero">
+  <section class="login-visual">
+    <div class="lv-glow g1"></div>
+    <div class="lv-glow g2"></div>
+    <div class="lv-grid"></div>
+
+    <div class="lv-top">
       <div class="login-brand">
         <div class="brand-mark">M</div>
         <div><strong>MCS</strong><span>融合通信服务器</span></div>
       </div>
+    </div>
+
+    <div class="lv-main">
       <h2>报警 · 对讲 · 广播<br>一个控制台管到底</h2>
       <p>私有化部署，注册、呼叫、录音、广播、会议全部在内网完成，数据不出园区。</p>
-      <ul class="login-points">
-        <li><span data-ico="bell"></span>报警多级升级 · 弹屏处置</li>
-        <li><span data-ico="megaphone"></span>TTS 广播 · 分区寻呼 · 定时任务</li>
-        <li><span data-ico="terminal"></span>实时日志 · 抓包排障</li>
-      </ul>
-      <div class="login-hero-foot">MCS 私有化融合通信 · <span id="login-version">MCS</span></div>
-    </aside>
-    <div class="login-form">
-      <h2>欢迎回来</h2>
-      <div class="desc">请使用控制台账号登录</div>
-      <div class="form stacked">
-        <label class="login-field">
-          <span data-ico="user"></span>
-          <input type="text" id="login-user" placeholder="用户名" value="admin" autocomplete="username">
-        </label>
-        <label class="login-field">
-          <span data-ico="lock"></span>
-          <input type="password" id="login-pass" placeholder="密码" autocomplete="current-password" onkeydown="if(event.key==='Enter') doLogin()">
-        </label>
-        <button class="btn btn-primary" onclick="doLogin()">登录控制台</button>
-        <span class="hint" id="login-msg"></span>
+
+      <div class="lv-art" aria-hidden="true">
+        <svg viewBox="0 0 460 300" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="lvNodeGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity=".55"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="lvLink" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity=".12"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity=".45"/>
+            </linearGradient>
+          </defs>
+
+          <!-- 连接线 -->
+          <g class="lv-links" stroke="url(#lvLink)" stroke-width="1.3" stroke-dasharray="5 6" fill="none">
+            <path d="M60 52 L230 150"/>
+            <path d="M400 52 L230 150"/>
+            <path d="M60 248 L230 150"/>
+            <path d="M400 248 L230 150"/>
+          </g>
+
+          <!-- 中心脉冲 -->
+          <g class="lv-pulse">
+            <circle cx="230" cy="150" r="54" class="ring r1"/>
+            <circle cx="230" cy="150" r="54" class="ring r2"/>
+            <circle cx="230" cy="150" r="54" class="ring r3"/>
+          </g>
+
+          <!-- 传输中的数据点 -->
+          <g class="lv-pkts">
+            <circle class="pkt p1" cx="60" cy="52" r="3.2"/>
+            <circle class="pkt p2" cx="400" cy="52" r="3.2"/>
+            <circle class="pkt p3" cx="60" cy="248" r="3.2"/>
+            <circle class="pkt p4" cx="400" cy="248" r="3.2"/>
+          </g>
+
+          <!-- 中心服务器 -->
+          <g class="lv-node center">
+            <circle cx="230" cy="150" r="46" fill="url(#lvNodeGlow)"/>
+            <rect x="198" y="122" width="64" height="56" rx="14"/>
+            <g stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity=".92" fill="none">
+              <path d="M214 140h32M214 150h32M214 160h20"/>
+              <circle cx="242" cy="160" r="2.4" fill="#fff" stroke="none"/>
+            </g>
+          </g>
+
+          <!-- 四类终端 -->
+          <g class="lv-node dev">
+            <rect x="32" y="26" width="56" height="52" rx="13"/>
+            <g stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
+              <path d="M60 42a7 7 0 0 1 7 7c0 6-3 8-3 8h-8s-3-2-3-8a7 7 0 0 1 7-7z"/>
+              <path d="M57 60a3 3 0 0 0 6 0" opacity=".8"/>
+            </g>
+            <text x="60" y="92" class="lv-label">报警柱</text>
+          </g>
+
+          <g class="lv-node dev">
+            <rect x="372" y="26" width="56" height="52" rx="13"/>
+            <g stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
+              <rect x="386" y="42" width="18" height="16" rx="4"/>
+              <path d="M404 47l6-3v12l-6-3z" opacity=".9"/>
+              <circle cx="395" cy="50" r="2.2" fill="#fff" stroke="none"/>
+            </g>
+            <text x="400" y="92" class="lv-label">门口机</text>
+          </g>
+
+          <g class="lv-node dev">
+            <rect x="32" y="222" width="56" height="52" rx="13"/>
+            <g stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
+              <path d="M48 250v-9a3 3 0 0 1 3-3h7l6-5v24l-6-5h-7a3 3 0 0 1-3-2z"/>
+              <path d="M69 244a5 5 0 0 1 0 8" opacity=".85"/>
+            </g>
+            <text x="60" y="288" class="lv-label">广播终端</text>
+          </g>
+
+          <g class="lv-node dev">
+            <rect x="372" y="222" width="56" height="52" rx="13"/>
+            <g stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
+              <path d="M389 240a9 9 0 0 0 0 13"/>
+              <path d="M394 244a13 13 0 0 1 0 18" opacity=".85"/>
+              <circle cx="386" cy="249" r="5" opacity=".9"/>
+            </g>
+            <text x="400" y="288" class="lv-label">值班调度</text>
+          </g>
+        </svg>
       </div>
-      <div class="login-tip"><span data-ico="info"></span>首次部署请尽快修改默认管理员密码</div>
+
+      <ul class="lv-points">
+        <li><span data-ico="bell"></span>报警多级升级</li>
+        <li><span data-ico="megaphone"></span>TTS 分区广播</li>
+        <li><span data-ico="phone"></span>视频对讲</li>
+        <li><span data-ico="terminal"></span>实时排障</li>
+      </ul>
     </div>
-  </div>
+
+    <div class="lv-foot">MCS 私有化融合通信 · <span id="login-version">MCS</span></div>
+  </section>
+
+  <section class="login-card">
+    <div class="lc-inner">
+      <div class="lc-head">
+        <h2>欢迎回来</h2>
+        <p>请使用控制台账号登录</p>
+      </div>
+      <div class="form stacked">
+        <div class="login-field">
+          <span data-ico="user"></span>
+          <input type="text" id="login-user" placeholder="用户名" autocomplete="username" onkeydown="loginKeydown(event)">
+        </div>
+        <div class="login-field">
+          <span data-ico="lock"></span>
+          <input type="password" id="login-pass" placeholder="密码" autocomplete="current-password" onkeydown="loginKeydown(event)">
+          <button type="button" class="pw-eye" id="pw-eye" onclick="toggleLoginPassword()" title="显示密码" aria-label="显示密码"><span data-ico="eye"></span></button>
+        </div>
+        <div class="lc-row">
+          <label class="sw small"><input type="checkbox" id="login-remember"><span class="track"></span>记住密码</label>
+          <span class="lc-note">仅保存在本机浏览器</span>
+        </div>
+        <button class="btn btn-primary lc-submit" id="login-submit" onclick="doLogin()">登录控制台</button>
+        <span class="hint lc-msg" id="login-msg"></span>
+      </div>
+      <div class="lc-tip"><span data-ico="info"></span>首次部署请尽快修改默认管理员密码</div>
+    </div>
+    <div class="lc-foot">MCS · 报警 / 对讲 / 广播 融合通信服务器</div>
+  </section>
 </div>
 
 <div id="paging-modal" class="modal" hidden>
@@ -909,11 +1150,23 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
         <button type="button" data-theme-mode="dark" title="深色模式" aria-label="深色模式"><span data-ico="moon"></span></button>
         <button type="button" data-theme-mode="system" title="跟随系统" aria-label="跟随系统"><span data-ico="auto"></span></button>
       </div>
-      <div class="tb-user">
-        <span class="avatar" id="tb-avatar">M</span>
-        <span class="tb-user-meta"><strong id="tb-user-name">控制台</strong><small id="tb-user-role">未登录</small></span>
+      <div class="tb-account" id="tb-account">
+        <button type="button" class="tb-account-btn" id="tb-account-btn" onclick="toggleAccountMenu(event)" aria-haspopup="true" aria-expanded="false" title="账号与退出登录">
+          <span class="avatar" id="tb-avatar">M</span>
+          <span class="tb-account-meta"><strong id="tb-user-name">控制台</strong><small id="tb-user-role">未登录</small></span>
+          <span class="caret"></span>
+        </button>
+        <div class="tb-account-menu" id="tb-account-menu" hidden>
+          <div class="acc-head">
+            <span class="avatar lg" id="tb-avatar-lg">M</span>
+            <div><strong id="tb-acc-name">控制台</strong><small id="tb-acc-role">未登录</small></div>
+          </div>
+          <button class="acc-item" onclick="showTab('users');closeAccountMenu()"><span data-ico="user"></span>用户与密码</button>
+          <button class="acc-item" onclick="showTab('system');closeAccountMenu()"><span data-ico="info"></span>系统信息</button>
+          <div class="menu-sep"></div>
+          <button class="acc-item danger" id="logout-btn" onclick="doLogout()" hidden><span data-ico="logout"></span>退出登录</button>
+        </div>
       </div>
-      <button id="logout-btn" class="tb-ghost" onclick="doLogout()" hidden>退出</button>
     </div>
   </header>
 
@@ -3428,7 +3681,10 @@ const ICONS = {
   copy:'M9 9h10v10H9zM5 15H4V4h11v1',
   lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
   arrow:'M5 12h14M13 6l6 6-6 6',
-  refresh:'M21 12a9 9 0 1 1-3-6.7M21 3v6h-6'
+  refresh:'M21 12a9 9 0 1 1-3-6.7M21 3v6h-6',
+  logout:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  eye:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeOff:'M3 3l18 18M10.6 10.6A3 3 0 0 0 12 15a3 3 0 0 0 2.4-1.2M6.7 6.7C3.9 8.3 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1M17.3 17.3C20.1 15.7 22 12 22 12s-3.6-7-10-7c-1.6 0-3 .4-4.3 1'
 };
 
 function svgFor(name){
@@ -3487,9 +3743,16 @@ function syncUserChip(){
   let user = '', role = '';
   try{ user = (typeof currentUser === 'string' && currentUser) ? currentUser : ''; }catch(e){}
   try{ role = (typeof currentRole === 'string') ? currentRole : ''; }catch(e){}
+  const label = ROLE_LABEL[role] || (role || '控制台');
   nameEl.textContent = user || '未登录';
-  roleEl.textContent = ROLE_LABEL[role] || (role || '控制台');
+  roleEl.textContent = label;
   if(avEl) avEl.textContent = (user || 'M').slice(0,1).toUpperCase();
+  const accName = document.getElementById('tb-acc-name');
+  const accRole = document.getElementById('tb-acc-role');
+  const accAv = document.getElementById('tb-avatar-lg');
+  if(accName) accName.textContent = user || '未登录';
+  if(accRole) accRole.textContent = label;
+  if(accAv) accAv.textContent = (user || 'M').slice(0,1).toUpperCase();
 }
 function num(id){
   const el = document.getElementById(id);
@@ -3546,6 +3809,75 @@ function renderOverviewCDR(data){
     </tr>`).join('');
 }
 
+/* ---------------- 登录页：记住密码 / 密码可见 / 加载态 ---------------- */
+const LOGIN_USER_KEY = 'mcs.login.user';
+const LOGIN_PASS_KEY = 'mcs.login.pass';
+
+function initLoginForm(){
+  try{
+    const savedUser = localStorage.getItem(LOGIN_USER_KEY) || '';
+    const savedPass = localStorage.getItem(LOGIN_PASS_KEY) || '';
+    const userEl = document.getElementById('login-user');
+    const passEl = document.getElementById('login-pass');
+    const remEl = document.getElementById('login-remember');
+    if(userEl){
+      if(savedUser) userEl.value = savedUser;
+      else if(!userEl.value) userEl.value = 'admin';
+    }
+    if(passEl && savedPass){ passEl.value = savedPass; if(remEl) remEl.checked = true; }
+  }catch(e){}
+}
+function rememberLogin(user, pass){
+  try{
+    localStorage.setItem(LOGIN_USER_KEY, user || '');
+    const rem = document.getElementById('login-remember');
+    if(rem && rem.checked && pass) localStorage.setItem(LOGIN_PASS_KEY, pass);
+    else localStorage.removeItem(LOGIN_PASS_KEY);
+  }catch(e){}
+}
+function toggleLoginPassword(){
+  const el = document.getElementById('login-pass');
+  if(!el) return;
+  const show = el.type === 'password';
+  el.type = show ? 'text' : 'password';
+  const btn = document.getElementById('pw-eye');
+  if(btn){
+    const ico = btn.querySelector('[data-ico]');
+    if(ico) ico.setAttribute('data-ico', show ? 'eyeOff' : 'eye');
+    if(ico) ico.innerHTML = svgFor(show ? 'eyeOff' : 'eye');
+    btn.title = show ? '隐藏密码' : '显示密码';
+    btn.setAttribute('aria-label', btn.title);
+  }
+  el.focus();
+}
+function loginKeydown(ev){
+  const msg = document.getElementById('login-msg');
+  if(msg){
+    const caps = !!(ev.getModifierState && ev.getModifierState('CapsLock'));
+    if(caps && !msg.textContent) msg.textContent = '大写锁定已打开';
+    else if(!caps && msg.textContent === '大写锁定已打开') msg.textContent = '';
+  }
+  if(ev.key === 'Enter' && !ev.isComposing){ ev.preventDefault(); doLogin(); }
+}
+
+/* ---------------- 顶部导航：账号菜单 ---------------- */
+function closeAccountMenu(){
+  const menu = document.getElementById('tb-account-menu');
+  const btn = document.getElementById('tb-account-btn');
+  if(menu) menu.hidden = true;
+  if(btn){ btn.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); }
+}
+function toggleAccountMenu(ev){
+  if(ev) ev.stopPropagation();
+  const menu = document.getElementById('tb-account-menu');
+  const btn = document.getElementById('tb-account-btn');
+  if(!menu) return;
+  const open = menu.hidden;
+  menu.hidden = !open;
+  if(btn){ btn.classList.toggle('open', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  if(open) closeConfigMenu();
+}
+
 /* ---------------- 顶部导航：配置下拉 ---------------- */
 function closeConfigMenu(){
   const menu = document.getElementById('config-menu');
@@ -3561,6 +3893,7 @@ function toggleConfigMenu(ev){
   const open = menu.hidden;
   menu.hidden = !open;
   if(trigger){ trigger.classList.toggle('open', open); trigger.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  if(open) closeAccountMenu();
 }
 function syncTopNav(){
   const menu = document.getElementById('config-menu');
@@ -4293,6 +4626,7 @@ function init(){
 
   document.addEventListener('click', ev => {
     if(!ev.target.closest || !ev.target.closest('#config-drop')) closeConfigMenu();
+    if(!ev.target.closest || !ev.target.closest('#tb-account')) closeAccountMenu();
   });
   try{
     const origShowTab = window.showTab;
@@ -4329,6 +4663,8 @@ function init(){
 
   document.addEventListener('keydown', ev => {
     if(ev.key === 'Escape'){
+      const acc = document.getElementById('tb-account-menu');
+      if(acc && !acc.hidden){ closeAccountMenu(); return; }
       const menu = document.getElementById('config-menu');
       if(menu && !menu.hidden){ closeConfigMenu(); return; }
       const st = document.getElementById('assist-settings');
@@ -4337,6 +4673,36 @@ function init(){
       if(p && !p.hidden) closeAssistant();
     }
   });
+
+  // 登录：记住账号密码、按钮加载态；保留原有 doLogin 逻辑不动
+  initLoginForm();
+  try{
+    const origDoLogin = window.doLogin;
+    if(typeof origDoLogin === 'function'){
+      window.doLogin = async function(){
+        const userEl = document.getElementById('login-user');
+        const passEl = document.getElementById('login-pass');
+        const btn = document.getElementById('login-submit');
+        const msg = document.getElementById('login-msg');
+        const user = (userEl && userEl.value || '').trim();
+        const pass = passEl ? passEl.value : '';
+        const btnText = btn ? btn.textContent : '';
+        if(btn){ btn.disabled = true; btn.textContent = '登录中…'; }
+        if(msg) msg.textContent = '';
+        try{
+          return await origDoLogin.apply(this, arguments);
+        }finally{
+          if(btn){ btn.disabled = false; btn.textContent = btnText || '登录控制台'; }
+          const ok = document.getElementById('login-modal')?.hidden === true;
+          if(ok && user) rememberLogin(user, pass);
+        }
+      };
+    }
+    const origShowLogin = window.showLoginPrompt;
+    if(typeof origShowLogin === 'function'){
+      window.showLoginPrompt = function(){ const r = origShowLogin.apply(this, arguments); initLoginForm(); return r; };
+    }
+  }catch(e){}
 
   // 首次打开助手时读取一次配置，决定模式
   if(typeof getJSON === 'function'){
@@ -4369,6 +4735,10 @@ window.copyAssistMsg = copyAssistMsg;
 window.applyAssistPreset = applyAssistPreset;
 window.toggleAssistHistory = toggleAssistHistory;
 window.toggleConfigMenu = toggleConfigMenu;
+window.toggleAccountMenu = toggleAccountMenu;
+window.closeAccountMenu = closeAccountMenu;
+window.loginKeydown = loginKeydown;
+window.toggleLoginPassword = toggleLoginPassword;
 window.closeConfigMenu = closeConfigMenu;
 window.setTheme = setTheme;
 window.loadAssistConfig = loadAssistConfig;
