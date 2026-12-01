@@ -22,6 +22,7 @@
 | [用户与权限](docs/MCS-用户与权限.md) | admin/operator/viewer、首次管理员、用户管理 |
 | [电话会议](docs/MCS-会议.md) | 会议室配置、混音、静音/踢出、录音、API |
 | [TTS 服务配置](docs/MCS-TTS服务配置.md) | 本地/OpenAI/千问/MiniMax，控制台配置与 API |
+| [智能助手](docs/MCS-智能助手.md) | OpenAI 兼容大模型代理、配置项、SSE 流式聊天与安全提示 |
 | [配置参考](docs/MCS-配置参考.md) | `config.yaml` 全字段与默认值 |
 | [部署手册](deploy/README.md) | systemd / Windows 服务 / Inno Setup 安装包 / HTTPS / TLS / SRTP |
 | [技术方案](docs/MCS-技术方案.md) | 早期设计与规划（含未实现内容；实际架构以架构说明为准） |
@@ -64,6 +65,9 @@
 | REST / WS API | ✅ 设备、通话、话单、报警、广播、事件流 |
 | 模拟注册 | ✅ `cmd/uasim` 批量注册，开发联调用 |
 | WebRTC 视频回传 | ⏳ 下一阶段（STUN/TURN 已支持） |
+| 控制台界面 | ✅ 靛蓝渐变顶栏、卡片式布局、渐变图标块、移动端自适应、登录页改版 |
+| 深色模式 | ✅ 浅色 / 深色 / 跟随系统三档，localStorage 记忆、无闪烁，全部页面已适配 |
+| 智能助手 | ✅ 右侧浮标面板 + 历史会话；规则模式离线可用，配置 OpenAI 兼容 API Key 后 LLM 流式对话（密钥存服务器、仅管理员可改） |
 
 跨平台二进制已可产出（Linux x86_64/arm64、Windows amd64、macOS arm64/amd64），单文件约 18MB（含 Pion + SQLite）。
 
