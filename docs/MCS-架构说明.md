@@ -1183,7 +1183,7 @@ data/
 | 扩展性 | 单进程纵向扩展 | 无集群、无共享状态；SQLite 单写者；呼叫数/媒体端口无硬上限 |
 | 可用性 | 服务管理器自动重启 | 重启丢失注册/活动通话；无 HA/主备 |
 | 可维护性 | 模块化单体 + 38 个测试 | `sipserver` 较大；接口以门面方法为主 |
-| 可观测性 | slog 文本日志、HTTP 请求日志、RTP 计数、WS 事件 | 无 Prometheus/OpenTelemetry/pprof/pcap/诊断包 |
+| 可观测性 | slog 文本日志、HTTP 请求日志、RTP 计数、WS 事件、RTP/RTCP 媒体 pcap（控制台可下载） | 无 Prometheus/OpenTelemetry/pprof/SIP 信令抓包/一键诊断包 |
 | 安全 | Digest 注册、可选 TLS、SDES-SRTP、控制台会话 | INVITE 无鉴权、单管理员、无审计，见 §17 |
 
 ### 15.5 可观测性现状
@@ -1330,7 +1330,7 @@ Linux 单元做了基本加固：`NoNewPrivileges`、`ProtectSystem=strict`、`P
 | 广播 | 组播未真机验证；无 RTCP/重传/逐终端重试 | 现场需验证交换机与音箱；失败终端只记录 |
 | 对讲 | 浏览器视频只收；支持 STUN/TURN；无视频录像/回传 | 远程调度需 TURN；视频录像仍待补 |
 | 容量 | 无压测/硬上限；SQLite 单写者 | 大并发需评估；后续加指标和容量测试 |
-| 运维 | 无 metrics/tracing/pprof/pcap/诊断包 | 排障靠日志；后续补可观测性 |
+| 运维 | 有 RTP/RTCP 媒体抓包；无 metrics/tracing/pprof/SIP 信令抓包/诊断包 | 排障靠日志、媒体 pcap；后续补 SIP 信令与诊断包 |
 | 数据保留 | 话单/报警/录音无自动清理 | 磁盘会增长；后续加保留策略 |
 | Windows | 服务代码与安装脚本已实现，实机覆盖有限；安装包未签名 | 首次部署在目标机复核；生产建议签名 |
 | 前端 | 单文件、无组件化/前端测试 | 功能增长后维护成本上升 |
