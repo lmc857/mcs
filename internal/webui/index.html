@@ -37,7 +37,7 @@
   --ring:0 0 0 3px rgba(79,70,229,.16);
   --ring-danger:0 0 0 3px rgba(225,29,72,.14);
   --radius:16px; --radius-sm:11px; --radius-pill:999px;
-  --sidebar-w:238px; --topbar-h:62px;
+  --topbar-h:62px;
   color-scheme:light;
 }
 
@@ -153,59 +153,74 @@ h1,h2,h3,p{margin:0}
 .seg button:hover{color:#fff;background:rgba(255,255,255,.12)}
 .seg button.active{background:#fff;color:#4338ca;box-shadow:0 2px 8px -2px rgba(0,0,0,.35)}
 
-/* ============================ 布局 ============================ */
-.shell{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);flex:1 1 auto;min-height:0}
-.sidebar{
-  background:var(--wafer);backdrop-filter:blur(12px);
-  border-right:1px solid var(--line);
-  display:flex;flex-direction:column;
-  position:sticky;top:var(--topbar-h);height:calc(100vh - var(--topbar-h));
-}
-nav{padding:10px 10px 6px;overflow:auto;flex:1}
-.nav-group{color:var(--faint);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;margin:14px 10px 6px;font-weight:600}
-.nav-group:first-child{margin-top:4px}
+/* ============================ 布局 & 顶部导航 ============================ */
+.shell{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.main{min-width:0;display:flex;flex-direction:column;flex:1 1 auto}
+
+.tb-nav{display:flex;align-items:center;gap:4px;margin-left:10px;flex:1 1 auto;min-width:0}
 .nav-item{
-  width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;color:var(--text-2);
-  padding:9px 11px;border-radius:10px;cursor:pointer;text-align:left;font-size:13.5px;font-weight:500;
-  transition:background .15s ease,color .15s ease;
+  display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;
+  color:rgba(255,255,255,.82);padding:8px 13px;border-radius:var(--radius-pill);cursor:pointer;
+  font-size:13px;font-weight:550;white-space:nowrap;
+  transition:background .15s ease,color .15s ease,box-shadow .15s ease;
 }
-.nav-item [data-ico]{width:17px;height:17px;color:var(--faint);transition:color .15s ease}
-.nav-item:hover{background:var(--surface-2);color:var(--text)}
-.nav-item:hover [data-ico]{color:var(--brand-2)}
+.nav-item [data-ico]{width:16px;height:16px;opacity:.9}
+.nav-item:hover{background:rgba(255,255,255,.15);color:#fff}
 .nav-item.active{
-  background:linear-gradient(100deg,var(--brand-soft),var(--brand-soft-2));
-  color:var(--brand-ink);font-weight:650;
-  box-shadow:inset 0 0 0 1px rgba(99,102,241,.16);
+  background:#fff;color:var(--brand-ink);font-weight:650;
+  box-shadow:0 8px 18px -10px rgba(0,0,0,.55);
 }
-.nav-item.active [data-ico]{color:var(--brand)}
+.nav-item.active [data-ico]{color:var(--brand);opacity:1}
 .nav-badge{
-  margin-left:auto;min-width:19px;height:19px;padding:0 6px;border-radius:var(--radius-pill);
-  background:var(--danger);color:#fff;font-size:11px;display:grid;place-items:center;font-weight:700;
-  box-shadow:0 4px 10px -4px rgba(225,29,72,.7);
+  min-width:17px;height:17px;padding:0 5px;border-radius:var(--radius-pill);
+  background:var(--danger);color:#fff;font-size:10.5px;display:grid;place-items:center;font-weight:700;
 }
 .nav-badge:empty{display:none}
-.sidebar-foot{
-  border-top:1px solid var(--line);padding:12px 16px;color:var(--faint);font-size:11px;
-  display:flex;align-items:center;gap:7px;line-height:1.4;
-}
-.mobile-nav{display:none;margin:0 12px 12px;width:calc(100% - 24px)}
-.main{min-width:0;display:flex;flex-direction:column}
 
-/* 页头 */
-.pagehead{
-  display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;
-  padding:22px 26px 0;
+/* 配置下拉 */
+.tb-drop{position:relative}
+.tb-drop-btn .caret{
+  width:0;height:0;margin-left:2px;opacity:.75;
+  border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;
 }
+.tb-drop-btn.open{background:rgba(255,255,255,.18);color:#fff}
+.tb-menu{
+  position:absolute;top:calc(100% + 10px);left:0;min-width:200px;z-index:75;
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow-lg);padding:7px;display:flex;flex-direction:column;gap:2px;
+  animation:menuIn .14s ease;
+}
+@keyframes menuIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.menu-item{
+  display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;
+  color:var(--text-2);padding:9px 11px;border-radius:9px;cursor:pointer;
+  font-size:13px;font-weight:500;text-align:left;white-space:nowrap;
+  transition:background .14s ease,color .14s ease;
+}
+.menu-item [data-ico]{width:16px;height:16px;color:var(--faint)}
+.menu-item:hover{background:var(--surface-2);color:var(--text)}
+.menu-item:hover [data-ico]{color:var(--brand-2)}
+.menu-item.active{background:var(--brand-soft);color:var(--brand-ink);font-weight:650}
+.menu-item.active [data-ico]{color:var(--brand)}
+.menu-sep{height:1px;background:var(--line);margin:5px 4px}
+.mobile-nav{display:none}
+
+/* 页头：内容区里的紧凑标题行（不再单独占一条横向栏） */
+.pagehead{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:16px 26px 0;
+}
+.pagehead .ph-title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;min-width:0}
 .pagehead h1{
-  font-size:21px;font-weight:750;letter-spacing:-.015em;display:flex;align-items:center;gap:10px;
+  font-size:19px;font-weight:750;letter-spacing:-.015em;display:flex;align-items:center;gap:9px;
 }
 .pagehead h1::before{
-  content:"";width:4px;height:19px;border-radius:3px;background:var(--grad-brand);
+  content:"";width:4px;height:17px;border-radius:3px;background:var(--grad-brand);
   box-shadow:0 3px 8px -2px rgba(99,102,241,.6);flex:0 0 auto;
 }
-.pagehead .sub{color:var(--muted);font-size:12.5px;margin-top:5px;padding-left:14px}
+.pagehead .sub{color:var(--muted);font-size:12.5px}
 .top-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.content{padding:18px 26px 44px;max-width:1560px;width:100%;margin:0 auto}
+.content{padding:14px 26px 44px;max-width:1560px;width:100%;margin:0 auto}
 .tab-panel{display:none}
 .tab-panel.active{display:block;animation:rise .22s ease}
 @keyframes rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
@@ -466,12 +481,31 @@ video#conf-webrtc-video{background:#05070d}
 
 /* ============================ 智能助手面板 ============================ */
 .assist{
-  position:fixed;z-index:92;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:min(1010px,95vw);height:min(706px,90vh);display:grid;grid-template-columns:236px minmax(0,1fr);
-  background:var(--surface);border:1px solid var(--line);border-radius:20px;overflow:hidden;
-  box-shadow:var(--shadow-lg);animation:popIn .2s cubic-bezier(.2,.9,.3,1.15);
+  position:fixed;z-index:92;right:18px;bottom:18px;left:auto;top:auto;transform:none;
+  width:var(--assist-w,620px);height:var(--assist-h,620px);
+  display:grid;grid-template-columns:210px minmax(0,1fr);
+  background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;
+  box-shadow:var(--shadow-lg);animation:assistIn .14s ease;
 }
-.assist-mask{position:fixed;inset:0;background:rgba(9,14,30,.5);backdrop-filter:blur(5px);z-index:91;animation:fadeIn .16s ease}
+@keyframes assistIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.assist.narrow{grid-template-columns:minmax(0,1fr)}
+.assist.narrow .assist-side{display:none}
+.assist.narrow .assist-head-title small{display:none}
+.assist.narrow .assist-head{padding:10px 12px;gap:8px}
+.assist.narrow .assist-head-actions .chip{font-size:10.5px;padding:3px 8px}
+.assist.narrow.show-side .assist-side{
+  display:flex;position:absolute;inset:0 auto 0 0;width:min(252px,82%);z-index:6;
+  border-right:1px solid var(--line);box-shadow:0 24px 50px -24px rgba(0,0,0,.55);
+}
+/* 左上角的拖拽调整大小手柄（面板吸附右下角，往左上拖即可放大） */
+.assist-resize{position:absolute;top:0;left:0;width:18px;height:18px;cursor:nwse-resize;z-index:7;touch-action:none}
+.assist-resize::before{
+  content:"";position:absolute;top:5px;left:5px;width:8px;height:8px;
+  border-left:2px solid var(--line-3);border-top:2px solid var(--line-3);border-radius:3px 0 0 0;
+  transition:border-color .15s ease;
+}
+.assist-resize:hover::before{border-color:var(--brand-2)}
+body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(-50%) translateX(6px)}
 .assist-side{
   background:var(--surface-2);border-right:1px solid var(--line);
   display:flex;flex-direction:column;min-height:0;padding:16px 12px 10px;
@@ -507,7 +541,9 @@ video#conf-webrtc-video{background:#05070d}
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   padding:12px 16px;border-bottom:1px solid var(--line);flex:0 0 auto;
 }
-.assist-head-title{display:flex;align-items:center;gap:9px;min-width:0}
+.assist-head-title{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 auto}
+.assist-head-title>div{min-width:0}
+.assist-head-title small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .assist-head-title strong{font-size:13.5px;display:block;line-height:1.25}
 .assist-head-title small{font-size:11px;color:var(--muted)}
 .assist-head-actions{display:flex;align-items:center;gap:5px}
@@ -599,24 +635,26 @@ video#conf-webrtc-video{background:#05070d}
 .set-status{font-size:12px;margin-top:10px;min-height:18px}
 
 /* ============================ 响应式 ============================ */
+@media (max-width:1320px){
+  .tb-nav .nav-item{padding:8px 10px;font-size:12.5px}
+  .nav-item [data-ico]{display:none}
+  .tb-user-meta{display:none}
+}
 @media (max-width:1180px){
   .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .tb-user-meta{display:none}
   .tb-clock{display:none}
 }
 @media (max-width:1000px){
-  :root{--sidebar-w:0px}
-  .shell{grid-template-columns:1fr}
-  .sidebar{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);background:var(--surface)}
-  .brand-block{padding:0}
-  nav{display:none}
-  .mobile-nav{display:block;margin:0 12px 12px}
-  .nav-group{display:none}
-  .sidebar-foot{display:none}
-  .pagehead{padding:16px 16px 0}
+  .tb-nav{display:none}
+  .mobile-nav{
+    display:block;margin:10px 12px 0;width:calc(100% - 24px);
+    background:var(--surface);border:1px solid var(--line);border-radius:11px;
+    padding:9px 11px;min-height:40px;
+  }
+  .pagehead{padding:14px 16px 0}
   .content{padding:14px 16px 40px}
   .grid-2,.two-col{grid-template-columns:1fr}
-  .assist{width:100vw;height:100vh;max-width:100vw;max-height:100vh;border-radius:0;grid-template-columns:1fr}
+  .assist{right:0;bottom:0;left:0;top:0;width:100vw;height:100vh;max-width:100vw;max-height:100vh;border-radius:0;grid-template-columns:1fr}
   .assist-side{display:none}
   .only-mobile{display:grid}
   .assist-head-title small{display:none}
@@ -627,6 +665,7 @@ video#conf-webrtc-video{background:#05070d}
   .tb-clock{display:none}
   .tb-user{display:none}
   .assist-fab{top:auto;bottom:18px;right:14px;transform:none;flex-direction:row;border-radius:var(--radius-pill);padding:11px 16px}
+  .assist-resize{display:none}
   .assist-fab-label{writing-mode:horizontal-tb}
   .assist-fab:hover{transform:translateY(-2px)}
 }
@@ -717,6 +756,8 @@ video#conf-webrtc-video{background:#05070d}
 .assist-welcome p.hint{font-size:11.5px;padding:8px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
 .pagehead #who{display:none}
 .only-mobile{display:none}
+.assist-hist-btn{display:none}
+.assist.narrow .assist-hist-btn{display:grid}
 .assist-bubble .quote{color:var(--muted);border-left:3px solid var(--line-3);padding-left:9px}
 
 /* 仅在移动端显示的控件：放在样式表末尾，避免被 .only-mobile 基础规则覆盖 */
@@ -834,6 +875,33 @@ video#conf-webrtc-video{background:#05070d}
         <div class="brand-text"><strong>MCS</strong><span>报警 · 对讲 · 广播</span></div>
       </div>
     </div>
+
+    <nav class="tb-nav" aria-label="主导航">
+      <button class="nav-item active" data-tab="overview" onclick="showTab('overview')"><span data-ico="grid"></span>总览</button>
+      <button class="nav-item" data-tab="alarms" onclick="showTab('alarms')"><span data-ico="bell"></span>报警<span class="nav-badge" id="nav-alarms"></span></button>
+      <button class="nav-item" data-tab="calls" onclick="showTab('calls')"><span data-ico="phone"></span>通话与对讲<span class="nav-badge" id="nav-calls"></span></button>
+      <button class="nav-item" data-tab="broadcast" onclick="showTab('broadcast')"><span data-ico="megaphone"></span>广播</button>
+      <button class="nav-item" data-tab="conference" onclick="showTab('conference')"><span data-ico="users"></span>会议</button>
+      <div class="tb-drop" id="config-drop">
+        <button class="nav-item tb-drop-btn" id="config-trigger" onclick="toggleConfigMenu(event)" aria-haspopup="true" aria-expanded="false">
+          <span data-ico="sliders"></span>配置<span class="caret"></span>
+        </button>
+        <div class="tb-menu" id="config-menu" role="menu" hidden>
+          <button class="menu-item" data-tab="devices" onclick="showTab('devices');closeConfigMenu()"><span data-ico="monitor"></span>设备管理</button>
+          <button class="menu-item" data-tab="media" onclick="showTab('media');closeConfigMenu()"><span data-ico="music"></span>音频库</button>
+          <button class="menu-item" data-tab="schedules" onclick="showTab('schedules');closeConfigMenu()"><span data-ico="clock"></span>定时任务</button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-tab="settings" data-admin-only onclick="showTab('settings');closeConfigMenu()"><span data-ico="sliders"></span>系统设置</button>
+          <button class="menu-item" data-tab="users" data-admin-only onclick="showTab('users');closeConfigMenu()"><span data-ico="user"></span>用户管理</button>
+          <button class="menu-item" data-tab="license" data-admin-only onclick="showTab('license');closeConfigMenu()"><span data-ico="key"></span>授权管理</button>
+          <button class="menu-item" data-tab="tts" data-admin-only onclick="showTab('tts');closeConfigMenu()"><span data-ico="volume"></span>TTS 设置</button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-tab="logs" onclick="showTab('logs');closeConfigMenu()"><span data-ico="terminal"></span>实时日志</button>
+          <button class="menu-item" data-tab="system" onclick="showTab('system');closeConfigMenu()"><span data-ico="info"></span>系统信息</button>
+        </div>
+      </div>
+    </nav>
+
     <div class="tb-right">
       <span class="tb-clock"><span data-ico="clock"></span><span id="tb-clock-text">--:--:--</span></span>
       <div class="seg" id="theme-seg" role="group" aria-label="主题切换">
@@ -841,9 +909,6 @@ video#conf-webrtc-video{background:#05070d}
         <button type="button" data-theme-mode="dark" title="深色模式" aria-label="深色模式"><span data-ico="moon"></span></button>
         <button type="button" data-theme-mode="system" title="跟随系统" aria-label="跟随系统"><span data-ico="auto"></span></button>
       </div>
-      <button type="button" class="tb-btn" onclick="openAssistant()" title="智能助手">
-        <span data-ico="spark"></span>智能助手
-      </button>
       <div class="tb-user">
         <span class="avatar" id="tb-avatar">M</span>
         <span class="tb-user-meta"><strong id="tb-user-name">控制台</strong><small id="tb-user-role">未登录</small></span>
@@ -852,9 +917,7 @@ video#conf-webrtc-video{background:#05070d}
     </div>
   </header>
 
-  <div class="shell">
-    <aside class="sidebar">
-      <select class="mobile-nav" id="mobile-nav" onchange="showTab(this.value)" aria-label="页面">
+  <select class="mobile-nav" id="mobile-nav" onchange="showTab(this.value)" aria-label="页面">
         <option value="overview">业务 · 总览</option>
         <option value="alarms">业务 · 报警</option>
         <option value="calls">业务 · 通话与对讲</option>
@@ -869,37 +932,18 @@ video#conf-webrtc-video{background:#05070d}
         <option value="logs">配置 · 实时日志</option>
         <option value="tts" data-admin-only>配置 · TTS 设置</option>
         <option value="system">配置 · 系统信息</option>
-      </select>
-      <nav>
-        <div class="nav-group">业务</div>
-        <button class="nav-item active" data-tab="overview" onclick="showTab('overview')"><span data-ico="grid"></span>总览</button>
-        <button class="nav-item" data-tab="alarms" onclick="showTab('alarms')"><span data-ico="bell"></span>报警<span class="nav-badge" id="nav-alarms"></span></button>
-        <button class="nav-item" data-tab="calls" onclick="showTab('calls')"><span data-ico="phone"></span>通话与对讲<span class="nav-badge" id="nav-calls"></span></button>
-        <button class="nav-item" data-tab="broadcast" onclick="showTab('broadcast')"><span data-ico="megaphone"></span>广播</button>
-        <button class="nav-item" data-tab="conference" onclick="showTab('conference')"><span data-ico="users"></span>会议</button>
-        <div class="nav-group">配置</div>
-        <button class="nav-item" data-tab="devices" onclick="showTab('devices')"><span data-ico="monitor"></span>设备管理</button>
-        <button class="nav-item" data-tab="media" onclick="showTab('media')"><span data-ico="music"></span>音频库</button>
-        <button class="nav-item" data-tab="schedules" onclick="showTab('schedules')"><span data-ico="clock"></span>定时任务</button>
-        <button class="nav-item" data-tab="settings" data-admin-only onclick="showTab('settings')"><span data-ico="sliders"></span>系统设置</button>
-        <button class="nav-item" data-tab="users" data-admin-only onclick="showTab('users')"><span data-ico="user"></span>用户管理</button>
-        <button class="nav-item" data-tab="license" data-admin-only onclick="showTab('license')"><span data-ico="key"></span>授权管理</button>
-        <button class="nav-item" data-tab="logs" onclick="showTab('logs')"><span data-ico="terminal"></span>实时日志</button>
-        <button class="nav-item" data-tab="tts" data-admin-only onclick="showTab('tts')"><span data-ico="volume"></span>TTS 设置</button>
-        <button class="nav-item" data-tab="system" onclick="showTab('system')"><span data-ico="info"></span>系统信息</button>
-      </nav>
-      <div class="sidebar-foot"><i class="dot on"></i><span id="sidebar-version">MCS</span> · 私有化通信服务器</div>
-    </aside>
+  </select>
 
+  <div class="shell">
     <div class="main">
       <div class="pagehead">
-        <div>
+        <div class="ph-title">
           <h1 id="page-title">总览</h1>
-          <div class="sub" id="page-sub">常用操作与运行概况</div>
+          <span class="sub" id="page-sub">常用操作与运行概况</span>
         </div>
         <div class="top-actions">
           <span class="version-chip" id="app-version">MCS · 版本读取中</span>
-          <span class="hint" id="who"></span>
+          <span class="hint" id="who" hidden></span>
           <button class="btn btn-sm" onclick="testAlarm()"><span data-ico="bell"></span>测试报警</button>
           <span class="live"><span class="pulse"></span><span id="updated">等待数据…</span></span>
         </div>
@@ -1000,7 +1044,7 @@ video#conf-webrtc-video{background:#05070d}
         <div class="panel">
           <div class="panel-head"><h2><span class="icon-tile tile-violet xs" data-ico="info"></span>使用提示</h2></div>
           <div class="panel-body section-desc" style="margin:0">
-            值班员日常只需使用「报警」「通话与对讲」「广播」三个页面；设备、音频库、定时任务和系统信息收在「配置」分组，避免误操作。需要帮忙时点右上角「智能助手」，可以直接问它现在有多少设备在线、有哪些待处置报警。
+            值班员日常只需使用「报警」「通话与对讲」「广播」三个页面；设备、音频库、定时任务和系统信息收在「配置」分组，避免误操作。需要帮忙时点右侧「智能助手」浮标（面板可拖动左上角调整大小），可以直接问它现在有多少设备在线、有哪些待处置报警。
           </div>
         </div>
       </section>
@@ -1531,9 +1575,8 @@ video#conf-webrtc-video{background:#05070d}
   <span class="assist-fab-label">智能助手</span>
 </button>
 
-<div class="assist-mask" id="assist-mask" hidden onclick="closeAssistant()"></div>
-
 <section class="assist" id="assist-panel" hidden aria-label="智能助手">
+  <div class="assist-resize" id="assist-resize" title="拖动调整大小，双击恢复默认"></div>
   <aside class="assist-side">
     <div class="assist-side-head">
       <span class="icon-tile tile-indigo sm" data-ico="spark"></span>
@@ -1555,6 +1598,7 @@ video#conf-webrtc-video{background:#05070d}
       </div>
       <div class="assist-head-actions">
         <span class="chip chip-soft" id="assist-mode-chip">检测中</span>
+        <button class="icon-btn assist-hist-btn" onclick="toggleAssistHistory()" title="历史会话"><span data-ico="clock"></span></button>
         <button class="icon-btn only-mobile" onclick="newAssistSession()" title="新对话"><span data-ico="plus"></span></button>
         <button class="icon-btn" onclick="openAssistSettings()" title="助手设置"><span data-ico="gear"></span></button>
         <button class="icon-btn" onclick="closeAssistant()" title="关闭"><span data-ico="x"></span></button>
@@ -3502,6 +3546,32 @@ function renderOverviewCDR(data){
     </tr>`).join('');
 }
 
+/* ---------------- 顶部导航：配置下拉 ---------------- */
+function closeConfigMenu(){
+  const menu = document.getElementById('config-menu');
+  const trigger = document.getElementById('config-trigger');
+  if(menu) menu.hidden = true;
+  if(trigger){ trigger.classList.remove('open'); trigger.setAttribute('aria-expanded', 'false'); }
+}
+function toggleConfigMenu(ev){
+  if(ev) ev.stopPropagation();
+  const menu = document.getElementById('config-menu');
+  const trigger = document.getElementById('config-trigger');
+  if(!menu) return;
+  const open = menu.hidden;
+  menu.hidden = !open;
+  if(trigger){ trigger.classList.toggle('open', open); trigger.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+}
+function syncTopNav(){
+  const menu = document.getElementById('config-menu');
+  const trigger = document.getElementById('config-trigger');
+  const panel = document.querySelector('.tab-panel.active');
+  const activeTab = panel ? panel.id.replace(/^tab-/, '') : 'overview';
+  const items = menu ? [...menu.querySelectorAll('.menu-item')] : [];
+  if(menu) items.forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab));
+  if(trigger) trigger.classList.toggle('active', items.some(b => b.dataset.tab === activeTab));
+}
+
 /* ---------------- 智能助手：状态 ---------------- */
 const ASSIST_STORE_KEY = 'mcs.assist.v1';
 const ASSIST_PRESETS = [
@@ -3684,13 +3754,88 @@ function paintStream(){
 }
 
 /* ---------------- 智能助手：面板控制 ---------------- */
+const ASSIST_SIZE_KEY = 'mcs.assist.size';
+const ASSIST_DEFAULT_SIZE = {w:620, h:620};
+
+function clampAssistSize(w, h){
+  const maxW = Math.max(360, window.innerWidth - 36);
+  const maxH = Math.max(360, window.innerHeight - 36);
+  return {w: Math.round(Math.min(Math.max(w, 360), maxW)), h: Math.round(Math.min(Math.max(h, 380), maxH))};
+}
+function applyAssistSize(w, h){
+  const panel = document.getElementById('assist-panel');
+  if(!panel) return;
+  const size = clampAssistSize(w, h);
+  panel.style.setProperty('--assist-w', size.w + 'px');
+  panel.style.setProperty('--assist-h', size.h + 'px');
+  // 窗口较窄时隐藏左侧会话栏，改由标题栏的“历史会话”按钮弹出
+  panel.classList.toggle('narrow', size.w < 560);
+  if(size.w >= 560) panel.classList.remove('show-side');
+  return size;
+}
+function loadAssistSize(){
+  try{
+    const raw = localStorage.getItem(ASSIST_SIZE_KEY);
+    if(raw){
+      const o = JSON.parse(raw);
+      if(o && o.w && o.h) return applyAssistSize(o.w, o.h);
+    }
+  }catch(e){}
+  return applyAssistSize(ASSIST_DEFAULT_SIZE.w, ASSIST_DEFAULT_SIZE.h);
+}
+function saveAssistSize(w, h){
+  try{ localStorage.setItem(ASSIST_SIZE_KEY, JSON.stringify({w:w, h:h})); }catch(e){}
+}
+function toggleAssistHistory(){
+  const panel = document.getElementById('assist-panel');
+  if(!panel) return;
+  panel.classList.toggle('show-side');
+}
+function initAssistResize(){
+  const panel = document.getElementById('assist-panel');
+  const grip = document.getElementById('assist-resize');
+  if(!panel || !grip) return;
+  let drag = null;
+  const start = ev => {
+    if(window.innerWidth <= 1000) return;
+    ev.preventDefault();
+    const r = panel.getBoundingClientRect();
+    drag = {x: ev.clientX, y: ev.clientY, w: r.width, h: r.height};
+    try{ grip.setPointerCapture(ev.pointerId); }catch(e){}
+    document.body.style.userSelect = 'none';
+  };
+  const move = ev => {
+    if(!drag) return;
+    applyAssistSize(drag.w - (ev.clientX - drag.x), drag.h - (ev.clientY - drag.y));
+  };
+  const end = () => {
+    if(!drag) return;
+    drag = null;
+    document.body.style.userSelect = '';
+    const r = panel.getBoundingClientRect();
+    saveAssistSize(r.width, r.height);
+  };
+  grip.addEventListener('pointerdown', start);
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+  grip.addEventListener('dblclick', () => {
+    const size = applyAssistSize(ASSIST_DEFAULT_SIZE.w, ASSIST_DEFAULT_SIZE.h);
+    saveAssistSize(size.w, size.h);
+  });
+  window.addEventListener('resize', () => {
+    const r = panel.getBoundingClientRect();
+    if(!panel.hidden) applyAssistSize(r.width, r.height);
+  });
+}
+
 function openAssistant(){
   loadAssistConfig();
   const panel = document.getElementById('assist-panel');
-  const mask = document.getElementById('assist-mask');
   if(!panel) return;
   panel.hidden = false;
-  if(mask) mask.hidden = false;
+  document.body.classList.add('assist-open');
+  loadAssistSize();
   renderAssistSessions();
   renderAssistThread();
   updateAssistMode();
@@ -3699,9 +3844,8 @@ function openAssistant(){
 }
 function closeAssistant(){
   const panel = document.getElementById('assist-panel');
-  const mask = document.getElementById('assist-mask');
-  if(panel) panel.hidden = true;
-  if(mask) mask.hidden = true;
+  if(panel){ panel.hidden = true; panel.classList.remove('show-side'); }
+  document.body.classList.remove('assist-open');
   // 只收起面板，不打断正在生成的回答；需要中断请点输入框右侧的“停止”。
 }
 function renderQuick(){
@@ -3725,6 +3869,7 @@ function newAssistSession(){
   saveAssistStore();
   renderAssistSessions();
   renderAssistThread();
+  document.getElementById('assist-panel')?.classList.remove('show-side');
   document.getElementById('assist-input')?.focus();
 }
 function selectAssistSession(id){
@@ -3732,6 +3877,7 @@ function selectAssistSession(id){
   saveAssistStore();
   renderAssistSessions();
   renderAssistThread();
+  document.getElementById('assist-panel')?.classList.remove('show-side');
 }
 function deleteAssistSession(ev, id){
   ev.stopPropagation();
@@ -4141,9 +4287,20 @@ function init(){
   try{
     const orig = window.applyRoleUI;
     if(typeof orig === 'function'){
-      window.applyRoleUI = function(){ const r = orig.apply(this, arguments); syncUserChip(); loadAssistConfig(); return r; };
+      window.applyRoleUI = function(){ const r = orig.apply(this, arguments); syncUserChip(); syncTopNav(); loadAssistConfig(); return r; };
     }
   }catch(e){}
+
+  document.addEventListener('click', ev => {
+    if(!ev.target.closest || !ev.target.closest('#config-drop')) closeConfigMenu();
+  });
+  try{
+    const origShowTab = window.showTab;
+    if(typeof origShowTab === 'function'){
+      window.showTab = function(){ const r = origShowTab.apply(this, arguments); syncTopNav(); closeConfigMenu(); return r; };
+    }
+  }catch(e){}
+  syncTopNav();
 
   document.querySelectorAll('#theme-seg button').forEach(btn => {
     btn.addEventListener('click', () => setTheme(btn.getAttribute('data-theme-mode') || 'system'));
@@ -4172,6 +4329,8 @@ function init(){
 
   document.addEventListener('keydown', ev => {
     if(ev.key === 'Escape'){
+      const menu = document.getElementById('config-menu');
+      if(menu && !menu.hidden){ closeConfigMenu(); return; }
       const st = document.getElementById('assist-settings');
       if(st && !st.hidden){ closeAssistSettings(); return; }
       const p = document.getElementById('assist-panel');
@@ -4184,6 +4343,8 @@ function init(){
     getJSON('/api/v1/assistant/config').then(d => { assistCfg = d || assistCfg; updateAssistMode(); }).catch(() => { updateAssistMode(); });
   }
   renderQuick();
+  initAssistResize();
+  loadAssistSize();
 }
 
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
@@ -4206,6 +4367,9 @@ window.assistAsk = assistAsk;
 window.assistAction = assistAction;
 window.copyAssistMsg = copyAssistMsg;
 window.applyAssistPreset = applyAssistPreset;
+window.toggleAssistHistory = toggleAssistHistory;
+window.toggleConfigMenu = toggleConfigMenu;
+window.closeConfigMenu = closeConfigMenu;
 window.setTheme = setTheme;
 window.loadAssistConfig = loadAssistConfig;
 window.assistState = function(){ return {cfg:assistCfg, mode:isLLMMode() ? 'llm' : 'rule'}; };
