@@ -736,7 +736,8 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
   border:1px solid var(--line-2);background:var(--surface-2);
   transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
 }
-.login-field:focus-within{border-color:var(--brand-2);box-shadow:var(--ring);background:var(--surface)}
+.login-field:focus-within{border-color:var(--brand-2);box-shadow:var(--ring);background:rgba(255,255,255,.92)}
+html[data-theme="dark"] .login-field:focus-within{background:var(--surface)}
 .login-field [data-ico]{width:16px;height:16px;color:var(--faint)}
 .login-field input{flex:1 1 auto;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:40px!important;min-height:40px!important}
 .dot.warn{background:var(--warn)}
@@ -760,11 +761,11 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
       #2c1a72 20%,
       #45208c 31%,
       #6d28d9 42%,
-      #9b7bf3 51%,
-      #c9bdf7 59%,
-      #e6e8fb 69%,
-      #f2f5fd 82%,
-      #f8fafe 100%);
+      #9a7af0 51%,
+      #b4a1ec 60%,
+      #c2c3ec 71%,
+      #cdd0ef 84%,
+      #d6d9f2 100%);
   animation:none;
 }
 /* 整页统一的暗色蒙层：横跨两栏、在浅色区域自然消失，避免左右割裂 */
@@ -792,7 +793,12 @@ html[data-theme="dark"] .login-modal{
 }
 .login-visual{
   position:relative;z-index:1;overflow:hidden;display:flex;flex-direction:column;
-  padding:34px 46px 26px;color:#fff;background:none;
+  padding:clamp(22px,3vw,44px) clamp(22px,4vw,60px) clamp(16px,2vh,30px);
+  color:#fff;background:none;
+}
+.lv-wrap{
+  position:relative;z-index:2;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;
+  width:100%;max-width:clamp(500px,42vw,740px);margin:0 auto;
 }
 
 .lv-grid{
@@ -804,15 +810,15 @@ html[data-theme="dark"] .login-modal{
   mask-image:radial-gradient(680px 480px at 38% 46%,#000 20%,transparent 78%);
   -webkit-mask-image:radial-gradient(680px 480px at 38% 46%,#000 20%,transparent 78%);
 }
-.lv-top,.lv-main,.lv-foot{position:relative;z-index:2}
+.lv-top,.lv-main,.lv-foot{position:relative}
 .login-brand{display:flex;align-items:center;gap:11px}
 .login-brand .brand-mark{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.34);box-shadow:none}
 .login-brand strong{display:block;font-size:15px;line-height:1.2;color:#fff}
 .login-brand span{display:block;font-size:10.5px;color:rgba(255,255,255,.72);letter-spacing:.08em;margin-top:2px}
-.lv-main{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;max-width:560px;padding:10px 0}
-.lv-main h2{font-size:29px;line-height:1.36;font-weight:800;letter-spacing:-.02em;margin:0 0 12px;text-shadow:0 2px 22px rgba(23,16,66,.4)}
-.lv-main p{font-size:13.5px;line-height:1.85;color:rgba(255,255,255,.82);max-width:432px;margin:0}
-.lv-art{margin:16px 0 6px;width:100%;max-width:470px}
+.lv-main{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;width:100%;padding:clamp(8px,1.8vh,26px) 0}
+.lv-main h2{font-size:clamp(23px,2.1vw,34px);line-height:1.34;font-weight:800;letter-spacing:-.02em;margin:0 0 12px;text-shadow:0 2px 22px rgba(23,16,66,.4)}
+.lv-main p{font-size:clamp(12.5px,.95vw,14px);line-height:1.85;color:rgba(255,255,255,.82);max-width:min(470px,100%);margin:0}
+.lv-art{margin:clamp(10px,1.8vh,22px) 0 6px;width:100%;max-width:clamp(330px,31vw,550px)}
 .lv-art svg{width:100%;height:auto;display:block;overflow:visible}
 .lv-node rect{fill:rgba(255,255,255,.14);stroke:rgba(255,255,255,.42);stroke-width:1}
 .lv-node.center rect{fill:rgba(255,255,255,.2);stroke:rgba(255,255,255,.7)}
@@ -846,18 +852,26 @@ html[data-theme="dark"] .login-modal{
   padding:36px clamp(20px,3vw,52px) 54px;border-left:0;overflow:auto;background:none;
 }
 .lc-inner{
-  width:100%;max-width:404px;margin:0 auto;background:var(--surface);
-  border:1px solid var(--line);border-radius:22px;
-  box-shadow:0 34px 70px -34px rgba(23,16,66,.55),0 3px 10px rgba(23,16,66,.06);
+  width:100%;max-width:408px;margin:0 auto;
+  /* 用带色的半透明渐变代替毛玻璃：既压住"太白"，也避开 backdrop-filter 在老浏览器/软件渲染下的锯齿 */
+  background:linear-gradient(160deg,rgba(253,253,255,.94) 0%,rgba(240,242,254,.91) 56%,rgba(230,234,252,.90) 100%);
+  border:1px solid rgba(255,255,255,.66);border-radius:22px;
+  box-shadow:0 34px 70px -34px rgba(23,16,66,.45),0 3px 10px rgba(23,16,66,.05);
   padding:32px 30px 26px;
 }
+html[data-theme="dark"] .lc-inner{
+  background:rgba(18,26,44,.82);border-color:rgba(255,255,255,.09);
+  box-shadow:0 34px 70px -34px rgba(0,0,0,.8),0 3px 10px rgba(0,0,0,.35);
+}
+
 .lc-head h2{font-size:25px;font-weight:800;letter-spacing:-.025em;color:var(--text)}
 .lc-head p{color:var(--muted);font-size:13px;margin:7px 0 26px}
 .login-field{
   display:flex;align-items:center;gap:9px;padding:0 12px;min-height:46px;
-  border-radius:12px;border:1px solid var(--line-2);background:var(--surface-2);
+  border-radius:12px;border:1px solid rgba(15,27,51,.10);background:rgba(255,255,255,.66);
   transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
 }
+html[data-theme="dark"] .login-field{border-color:var(--line-2);background:var(--surface-2)}
 .login-field:focus-within{border-color:var(--brand-2);box-shadow:var(--ring);background:var(--surface)}
 .login-field [data-ico]{width:16px;height:16px;color:var(--faint)}
 /* 注意：.form input / .form.stacked button 的规则更"具体"，这里用更深的层级压过它 */
@@ -912,6 +926,8 @@ html[data-theme="dark"] .login-modal{
       linear-gradient(180deg,#0b1024 0%,#1a1746 26%,#2a2260 46%,#141d38 72%,#0a101c 100%);
   }
   .login-card{padding:26px 16px;}
+  .lc-inner{background:rgba(255,255,255,.92)}
+  html[data-theme="dark"] .lc-inner{background:rgba(18,26,44,.9)}
   .lc-inner{padding:26px 20px 20px}
   .lc-foot{position:static;margin-top:18px}
 }
@@ -947,14 +963,15 @@ html[data-theme="dark"] .login-modal{
   <section class="login-visual">
     <div class="lv-grid"></div>
 
-    <div class="lv-top">
-      <div class="login-brand">
-        <div class="brand-mark">M</div>
-        <div><strong>MCS</strong><span>融合通信服务器</span></div>
+    <div class="lv-wrap">
+      <div class="lv-top">
+        <div class="login-brand">
+          <div class="brand-mark">M</div>
+          <div><strong>MCS</strong><span>融合通信服务器</span></div>
+        </div>
       </div>
-    </div>
 
-    <div class="lv-main">
+      <div class="lv-main">
       <h2>报警 · 对讲 · 广播<br>一个控制台管到底</h2>
       <p>私有化部署，注册、呼叫、录音、广播、会议全部在内网完成，数据不出园区。</p>
 
@@ -1046,15 +1063,16 @@ html[data-theme="dark"] .login-modal{
         </svg>
       </div>
 
-      <ul class="lv-points">
-        <li><span data-ico="bell"></span>报警多级升级</li>
-        <li><span data-ico="megaphone"></span>TTS 分区广播</li>
-        <li><span data-ico="phone"></span>视频对讲</li>
-        <li><span data-ico="terminal"></span>实时排障</li>
-      </ul>
-    </div>
+        <ul class="lv-points">
+          <li><span data-ico="bell"></span>报警多级升级</li>
+          <li><span data-ico="megaphone"></span>TTS 分区广播</li>
+          <li><span data-ico="phone"></span>视频对讲</li>
+          <li><span data-ico="terminal"></span>实时排障</li>
+        </ul>
+      </div>
 
-    <div class="lv-foot">MCS 私有化融合通信 · <span id="login-version">MCS</span></div>
+      <div class="lv-foot">MCS 私有化融合通信 · <span id="login-version">MCS</span></div>
+    </div>
   </section>
 
   <section class="login-card">
