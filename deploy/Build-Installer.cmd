@@ -3,7 +3,7 @@ setlocal EnableExtensions
 title Build MCS Installer
 cd /d "%~dp0"
 set "VERSION=%~1"
-if "%VERSION%"=="" set "VERSION=0.16.4"
+if "%VERSION%"=="" set "VERSION=0.16.5"
 
 echo ============================================
 echo  MCS Installer Builder

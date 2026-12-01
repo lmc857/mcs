@@ -1,6 +1,6 @@
 # MCS API 参考（当前实现）
 
-> 适用版本：`0.16.4` 当前代码。
+> 适用版本：`0.16.5` 当前代码。
 > 文中只列 **已经实现** 的接口；规划中的接口见 [MCS-接口与数据模型.md](MCS-接口与数据模型.md)，不要直接对接规划稿。
 > 机器可读版本：[openapi.yaml](openapi.yaml)。
 
@@ -340,6 +340,36 @@ WebSocket 实时日志：
 - 之后每条 `{"type":"log","entry":{...}}`。
 
 需要控制台登录 Cookie。日志只保存在内存，重启清空。
+
+## 2.8 媒体抓包（RTP/RTCP）
+
+抓包为 MCS 应用层生成的 pcap，不需要 root，只包含 MCS relay 实际收发的 RTP/RTCP，
+不含 SIP/TLS 信令。仅 admin 可用。
+
+### POST `/api/v1/capture/start`
+
+```json
+{"duration_s": 60, "max_mb": 100}
+```
+
+`duration_s` 范围 5–600，`max_mb` 范围 1–500。已经在抓包时返回 409。
+
+### POST `/api/v1/capture/stop`
+
+停止当前抓包；返回最终 `status`。
+
+### GET `/api/v1/capture`
+
+```json
+{
+  "status": {"active": true, "name": "mcs-media-...pcap", "packets": 0, "bytes": 0, "duration_s": 60},
+  "items": [{"name": "mcs-media-...pcap", "size": 0, "started_at": "...", "active": true}]
+}
+```
+
+### GET `/api/v1/capture/files/{name}`
+
+下载 pcap，`Content-Type: application/vnd.tcpdump.pcap`。
 
 ## 3. 设备
 

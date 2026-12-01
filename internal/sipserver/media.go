@@ -38,6 +38,8 @@ type relay struct {
 	rxRTCP    atomic.Uint64
 	txRTCP    atomic.Uint64
 	txErr     atomic.Uint64
+	capture   *captureManager
+	captureIP string
 }
 
 func newRelay() (*relay, error) {
@@ -60,6 +62,14 @@ func newRelay() (*relay, error) {
 		_ = c.SetWriteBuffer(relaySocketBuffer)
 	}
 	return r, nil
+}
+
+func (s *Server) attachCapture(r *relay) {
+	if r == nil {
+		return
+	}
+	r.capture = s.capture
+	r.captureIP = s.advertiseHost
 }
 
 func (r *relay) port() int { return r.conn.LocalAddr().(*net.UDPAddr).Port }
@@ -126,8 +136,9 @@ func (r *relay) writeToPeer(pkt []byte) error {
 }
 
 func (r *relay) send(pkt []byte) error {
+	rtcp := isRTCP(pkt)
 	p := r.peer.Load()
-	if isRTCP(pkt) {
+	if rtcp {
 		if rp := r.rtcpPeer.Load(); rp != nil {
 			p = rp
 		}
@@ -136,17 +147,18 @@ func (r *relay) send(pkt []byte) error {
 		return fmt.Errorf("relay peer not learned")
 	}
 	target := r.conn
-	if isRTCP(pkt) && !r.mux.Load() && r.rtcpConn != nil {
+	if rtcp && !r.mux.Load() && r.rtcpConn != nil {
 		target = r.rtcpConn
 	}
 	if target == nil {
 		return fmt.Errorf("relay socket not open")
 	}
+	r.captureOutgoing(p, pkt, rtcp)
 	if r.tx != nil {
 		r.txMu.Lock()
 		var enc []byte
 		var err error
-		if isRTCP(pkt) {
+		if rtcp {
 			enc, err = r.tx.EncryptRTCP(nil, pkt, nil)
 		} else {
 			enc, err = r.tx.EncryptRTP(nil, pkt, nil)
@@ -159,13 +171,43 @@ func (r *relay) send(pkt []byte) error {
 	}
 	_, err := target.WriteToUDP(pkt, p)
 	if err == nil {
-		if isRTCP(pkt) {
+		if rtcp {
 			r.txRTCP.Add(1)
 		} else {
 			r.txRTP.Add(1)
 		}
 	}
 	return err
+}
+
+func (r *relay) captureIncoming(addr *net.UDPAddr, pkt []byte, rtcp bool) {
+	if r.capture == nil || addr == nil || r.captureIP == "" {
+		return
+	}
+	port := 0
+	if rtcp && r.rtcpConn != nil {
+		port = r.rtcpPort()
+	} else if r.conn != nil {
+		port = r.port()
+	}
+	if port > 0 {
+		r.capture.Write(addr.IP.String(), addr.Port, r.captureIP, port, pkt)
+	}
+}
+
+func (r *relay) captureOutgoing(dst *net.UDPAddr, pkt []byte, rtcp bool) {
+	if r.capture == nil || dst == nil || r.captureIP == "" {
+		return
+	}
+	port := 0
+	if rtcp && r.rtcpConn != nil {
+		port = r.rtcpPort()
+	} else if r.conn != nil {
+		port = r.port()
+	}
+	if port > 0 {
+		r.capture.Write(r.captureIP, port, dst.IP.String(), dst.Port, pkt)
+	}
 }
 
 // transcodeRTP converts G.711 A-law/u-law between legs and normalizes the
@@ -298,6 +340,7 @@ func (r *relay) startWithTap(dst *relay, onPayload func([]byte, uint8), onPacket
 				}
 				pkt = dec
 			}
+			r.captureIncoming(addr, pkt, rtcp)
 			if rtcp {
 				r.rxRTCP.Add(1)
 				_ = dst.send(pkt)
@@ -353,6 +396,7 @@ func (r *relay) readRTCP(dst *relay) {
 			pkt = dec
 		}
 		r.rxRTCP.Add(1)
+		r.captureIncoming(addr, pkt, true)
 		_ = dst.send(pkt)
 	}
 }

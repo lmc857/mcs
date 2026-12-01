@@ -816,6 +816,23 @@ textarea.bc-text{margin:0 17px 12px;width:calc(100% - 34px)}
             </div>
           </div>
         </div>
+        <div class="panel" data-admin-only>
+          <div class="panel-head"><h2>媒体抓包</h2><span class="hint">RTP/RTCP pcap，无需 root</span></div>
+          <div class="panel-body">
+            <div class="form">
+              <label>时长（秒）<input id="capture-duration" type="number" min="5" max="600" value="60"></label>
+              <label>上限（MB）<input id="capture-maxmb" type="number" min="1" max="500" value="100"></label>
+              <button class="btn btn-primary" onclick="startCapture()">开始抓包</button>
+              <button class="btn btn-danger" onclick="stopCapture()">停止</button>
+              <button class="btn" onclick="loadCapture()">刷新</button>
+            </div>
+            <div id="capture-status" class="section-desc">—</div>
+            <table>
+              <thead><tr><th>文件</th><th>大小</th><th>时间</th><th>操作</th></tr></thead>
+              <tbody id="capture-files"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
         <div class="panel">
           <div class="panel-head"><h2>广播分区</h2><span class="hint">来自 config.yaml</span></div>
           <table>
@@ -2426,7 +2443,71 @@ function showTab(name){
   $('page-sub').textContent = tabMeta[name][1];
   if(location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   if(name === 'logs'){ connectLogs(); renderLogs(); }
+  if(name === 'system' && currentRole === 'admin') loadCapture();
   window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+let capturePoll = null;
+function captureSize(n){
+  n = Number(n || 0);
+  if(n >= 1024*1024) return (n/1024/1024).toFixed(1) + ' MB';
+  if(n >= 1024) return Math.round(n/1024) + ' KB';
+  return n + ' B';
+}
+
+async function loadCapture(){
+  if(currentRole !== 'admin') return;
+  try{
+    const d = await getJSON('/api/v1/capture');
+    const st = d.status || {};
+    const el = $('capture-status');
+    if(el){
+      if(st.active){
+        el.textContent = '抓包中：' + (st.name || '') + ' · ' + (st.packets || 0) + ' 包 · ' + captureSize(st.bytes) + ' · 最多 ' + (st.duration_s || 0) + ' 秒';
+      }else if(st.error){
+        el.textContent = '上次抓包结束：' + st.error;
+      }else if(st.name){
+        el.textContent = '已停止：' + st.name + ' · ' + (st.packets || 0) + ' 包 · ' + captureSize(st.bytes);
+      }else{
+        el.textContent = '未开始';
+      }
+    }
+    const tbody = $('capture-files');
+    if(tbody){
+      const items = d.items || [];
+      tbody.innerHTML = items.length ? items.map(f => `
+        <tr><td class="mono">${esc(f.name)}</td><td>${captureSize(f.size)}</td>
+        <td>${time(f.started_at)}</td>
+        <td><a class="link" href="/api/v1/capture/files/${encodeURIComponent(f.name)}">下载</a>${f.active ? ' · 抓包中' : ''}</td></tr>`).join('') :
+        '<tr><td colspan="4" class="empty">还没有抓包文件</td></tr>';
+    }
+    if(st.active && !capturePoll) capturePoll = setInterval(loadCapture, 2000);
+    if(!st.active && capturePoll){ clearInterval(capturePoll); capturePoll = null; }
+  }catch(e){
+    const el = $('capture-status'); if(el) el.textContent = '抓包状态读取失败：' + e.message;
+  }
+}
+
+async function startCapture(){
+  const duration_s = Number($('capture-duration')?.value || 60);
+  const max_mb = Number($('capture-maxmb')?.value || 100);
+  try{
+    const res = await fetch('/api/v1/capture/start', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({duration_s, max_mb})});
+    if(!res.ok){
+      let msg = 'HTTP ' + res.status;
+      try{ const j = await res.json(); msg = j.message || msg; }catch(e){}
+      throw new Error(msg);
+    }
+    await loadCapture();
+  }catch(e){ alert('开始抓包失败：' + e.message); }
+}
+
+async function stopCapture(){
+  try{
+    const res = await fetch('/api/v1/capture/stop', {method:'POST'});
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    await loadCapture();
+  }catch(e){ alert('停止抓包失败：' + e.message); }
 }
 
 async function loadSystemInfo(){

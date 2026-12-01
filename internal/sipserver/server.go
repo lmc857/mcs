@@ -85,6 +85,7 @@ type Server struct {
 	ttsCfg          config.TTSConfig
 	ttsClient       *tts.Client
 	media           *mediaLibrary
+	capture         *captureManager
 	schedules       *scheduleStore
 	bc              *broadcastManager
 	conference      *conferenceManager
@@ -170,6 +171,7 @@ func New(st *store.Store, auth *Authenticator, cdr *store.CDRStore, alarms *stor
 			Timeout: time.Duration(opts.TTS.TimeoutS) * time.Second,
 		}, filepath.Join(opts.DataDir, "audio", "tts")),
 		media:     newMediaLibrary(opts.DataDir),
+		capture:   newCaptureManager(opts.DataDir),
 		schedules: newScheduleStore(opts.DataDir),
 		bc:        newBroadcastManager(),
 		calls:     newCallRegistry(), events: newEventBus(),

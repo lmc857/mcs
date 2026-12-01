@@ -435,11 +435,13 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 	if err != nil {
 		return c.localFailure(t, "rtp-relay-a", err)
 	}
+	s.attachCapture(ra)
 	rb, err := newRelay()
 	if err != nil {
 		ra.close()
 		return c.localFailure(t, "rtp-relay-b", err)
 	}
+	s.attachCapture(rb)
 	rec, err := newRecorder(s.dataDir, c.id)
 	if err != nil {
 		ra.close()
@@ -468,12 +470,14 @@ func (c *call) tryTarget(t alarmTarget, offer sdpInfo) (bool, string) {
 			c.cleanupAttempt()
 			return c.localFailure(t, "rtp-relay-video-a", err)
 		}
+		s.attachCapture(va)
 		vb, err = newRelay()
 		if err != nil {
 			va.close()
 			c.cleanupAttempt()
 			return c.localFailure(t, "rtp-relay-video-b", err)
 		}
+		s.attachCapture(vb)
 		c.stateMu.Lock()
 		c.videoA, c.videoB = va, vb
 		c.stateMu.Unlock()

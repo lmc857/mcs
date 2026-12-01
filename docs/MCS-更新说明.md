@@ -1,12 +1,24 @@
 # MCS 更新说明
 
-> 当前版本：**0.16.4**
-> 更新日期：2026-11-30
+> 当前版本：**0.16.5**
+> 更新日期：2026-12-01
 > 适用：Windows 服务版、Linux 手动部署、源码部署
 
 本文记录近期已交付的功能、升级注意事项和当前边界。详细操作见
 [用户使用手册](MCS-用户使用手册.pdf)、[部署与运维手册](MCS-使用手册.md)、
 [API 参考](MCS-API参考.md) 和 [架构说明](MCS-架构说明.md)。
+
+## 0.16.5：服务器媒体抓包
+
+- 新增应用层 RTP/RTCP pcap 抓包，不需要 root；
+- 控制台“系统信息”增加“媒体抓包”面板：设置时长/大小、开始/停止、下载；
+- 新增 API：
+  - `POST /api/v1/capture/start`
+  - `POST /api/v1/capture/stop`
+  - `GET /api/v1/capture`
+  - `GET /api/v1/capture/files/{name}`
+- 抓包覆盖呼叫 relay 的 RTP/RTCP 双向收发，SRTP 场景记录解密后的明文包；
+- 当前不包含 SIP/TLS 信令；信令抓包仍建议用 tcpdump 或后续单独实现。
 
 ## 0.16.4：SIP/RFC 合规修复与视频 relay 缓冲
 

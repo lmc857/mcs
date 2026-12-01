@@ -82,12 +82,14 @@ func (s *Server) lateOfferBridge(c *call, t alarmTarget) {
 		s.lateFail(c, nil, "failed")
 		return
 	}
+	s.attachCapture(ra)
 	rb, err := newRelay()
 	if err != nil {
 		ra.close()
 		s.lateFail(c, nil, "failed")
 		return
 	}
+	s.attachCapture(rb)
 	rec, err := newRecorder(s.dataDir, c.id)
 	if err != nil {
 		ra.close()
