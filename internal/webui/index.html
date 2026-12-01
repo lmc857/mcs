@@ -750,17 +750,51 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
   position:fixed;inset:0;z-index:90;padding:0;backdrop-filter:none;
   display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
   place-items:stretch;align-items:stretch;justify-items:stretch;
-  background:var(--surface);animation:none;
+  /* 整页一条渐变：左侧深靛蓝 → 中间紫 → 右侧浅色，左右两栏共用同一张背景 */
+  background:
+    radial-gradient(880px 640px at 4% 4%,rgba(99,102,241,.50),transparent 62%),
+    radial-gradient(780px 620px at 24% 100%,rgba(139,92,246,.42),transparent 64%),
+    linear-gradient(100deg,
+      #12102e 0%,
+      #1b1753 9%,
+      #2c1a72 20%,
+      #45208c 31%,
+      #6d28d9 42%,
+      #9b7bf3 51%,
+      #c9bdf7 59%,
+      #e6e8fb 69%,
+      #f2f5fd 82%,
+      #f8fafe 100%);
+  animation:none;
+}
+/* 整页统一的暗色蒙层：横跨两栏、在浅色区域自然消失，避免左右割裂 */
+.login-modal::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:linear-gradient(100deg,rgba(6,9,24,.34) 0%,rgba(6,9,24,.20) 22%,rgba(6,9,24,.06) 44%,transparent 62%);
+}
+html[data-theme="dark"] .login-modal::before{
+  background:linear-gradient(100deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,.24) 26%,rgba(0,0,0,.06) 48%,transparent 66%);
+}
+html[data-theme="dark"] .login-modal{
+  background:
+    radial-gradient(880px 640px at 4% 4%,rgba(79,70,229,.40),transparent 62%),
+    radial-gradient(780px 620px at 24% 100%,rgba(124,58,237,.32),transparent 64%),
+    linear-gradient(100deg,
+      #05070f 0%,
+      #0a0f22 10%,
+      #141a44 22%,
+      #241d5c 34%,
+      #33276f 46%,
+      #2b2456 58%,
+      #182240 72%,
+      #0e1626 86%,
+      #090f1c 100%);
 }
 .login-visual{
-  position:relative;overflow:hidden;display:flex;flex-direction:column;
-  padding:34px 46px 26px;color:#fff;
-  background:
-    radial-gradient(720px 520px at 10% 4%,rgba(99,102,241,.85),transparent 58%),
-    radial-gradient(640px 520px at 92% 96%,rgba(168,85,247,.78),transparent 60%),
-    radial-gradient(520px 380px at 82% 4%,rgba(34,211,238,.28),transparent 62%),
-    linear-gradient(140deg,#1e1b4b 0%,#312e81 34%,#4c1d95 74%,#5b21b6 100%);
+  position:relative;z-index:1;overflow:hidden;display:flex;flex-direction:column;
+  padding:34px 46px 26px;color:#fff;background:none;
 }
+
 .lv-grid{
   position:absolute;inset:0;pointer-events:none;opacity:.55;
   background-image:
@@ -770,10 +804,6 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
   mask-image:radial-gradient(680px 480px at 38% 46%,#000 20%,transparent 78%);
   -webkit-mask-image:radial-gradient(680px 480px at 38% 46%,#000 20%,transparent 78%);
 }
-.lv-glow{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5;pointer-events:none;animation:lvFloat 14s ease-in-out infinite}
-.lv-glow.g1{width:340px;height:340px;left:-70px;top:-60px;background:#818cf8}
-.lv-glow.g2{width:460px;height:460px;right:-140px;bottom:-160px;background:#c084fc;animation-delay:-6s}
-@keyframes lvFloat{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(24px,-28px,0) scale(1.08)}}
 .lv-top,.lv-main,.lv-foot{position:relative;z-index:2}
 .login-brand{display:flex;align-items:center;gap:11px}
 .login-brand .brand-mark{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.34);box-shadow:none}
@@ -812,17 +842,13 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
 .lv-foot{font-size:11px;color:rgba(255,255,255,.55);letter-spacing:.02em}
 
 .login-card{
-  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  padding:36px clamp(20px,3vw,48px) 54px;border-left:1px solid var(--line);
-  overflow:auto;
-  background:
-    radial-gradient(560px 380px at 88% 6%,rgba(99,102,241,.10),transparent 62%),
-    radial-gradient(520px 360px at 6% 96%,rgba(139,92,246,.10),transparent 60%),
-    var(--surface-2);
+  position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:36px clamp(20px,3vw,52px) 54px;border-left:0;overflow:auto;background:none;
 }
 .lc-inner{
   width:100%;max-width:404px;margin:0 auto;background:var(--surface);
-  border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
+  border:1px solid var(--line);border-radius:22px;
+  box-shadow:0 34px 70px -34px rgba(23,16,66,.55),0 3px 10px rgba(23,16,66,.06);
   padding:32px 30px 26px;
 }
 .lc-head h2{font-size:25px;font-weight:800;letter-spacing:-.025em;color:var(--text)}
@@ -834,17 +860,21 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
 }
 .login-field:focus-within{border-color:var(--brand-2);box-shadow:var(--ring);background:var(--surface)}
 .login-field [data-ico]{width:16px;height:16px;color:var(--faint)}
-.login-field input{
-  flex:1 1 auto;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;
+/* 注意：.form input / .form.stacked button 的规则更"具体"，这里用更深的层级压过它 */
+.lc-inner .login-field input[type=text],
+.lc-inner .login-field input[type=password]{
+  flex:1 1 auto!important;width:auto!important;min-width:0;
+  border:0!important;background:transparent!important;box-shadow:none!important;
   padding:0!important;height:46px!important;min-height:46px!important;font-size:13.5px;
 }
-.pw-eye{
-  width:30px;height:30px;flex:0 0 auto;display:grid;place-items:center;cursor:pointer;
+.lc-inner .login-field .pw-eye{
+  width:32px!important;min-width:32px;height:32px!important;flex:0 0 auto!important;
+  display:grid;place-items:center;cursor:pointer;margin-right:-4px;
   border:0;border-radius:8px;background:transparent;color:var(--faint);
   transition:background .14s ease,color .14s ease;
 }
-.pw-eye:hover{background:var(--surface-3);color:var(--text)}
-.pw-eye [data-ico]{width:16px;height:16px}
+.lc-inner .login-field .pw-eye:hover{background:var(--surface-3);color:var(--text)}
+.lc-inner .login-field .pw-eye [data-ico]{width:16px;height:16px}
 .lc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 4px}
 .lc-note{font-size:11px;color:var(--faint);white-space:nowrap}
 .sw.small{font-size:12.5px}
@@ -870,13 +900,18 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
 @media (max-width:900px){
   .login-modal{grid-template-columns:minmax(0,1fr)}
   .login-visual{display:none}
-  .login-card{
-    padding:26px 16px;border-left:0;
+  .login-modal{
+    grid-template-columns:minmax(0,1fr);
     background:
-      radial-gradient(520px 300px at 50% -8%,rgba(99,102,241,.20),transparent 70%),
-      radial-gradient(420px 280px at 100% 108%,rgba(139,92,246,.16),transparent 66%),
-      var(--surface-2);
+      radial-gradient(620px 420px at 50% -6%,rgba(99,102,241,.45),transparent 66%),
+      linear-gradient(180deg,#2a1a63 0%,#4c1d95 22%,#7c5ce0 42%,#ddd6fe 62%,#f4f6fd 78%,#f8fafe 100%);
   }
+  html[data-theme="dark"] .login-modal{
+    background:
+      radial-gradient(620px 420px at 50% -6%,rgba(79,70,229,.38),transparent 66%),
+      linear-gradient(180deg,#0b1024 0%,#1a1746 26%,#2a2260 46%,#141d38 72%,#0a101c 100%);
+  }
+  .login-card{padding:26px 16px;}
   .lc-inner{padding:26px 20px 20px}
   .lc-foot{position:static;margin-top:18px}
 }
@@ -910,8 +945,6 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
 <body>
 <div id="login-modal" class="modal login-modal" hidden>
   <section class="login-visual">
-    <div class="lv-glow g1"></div>
-    <div class="lv-glow g2"></div>
     <div class="lv-grid"></div>
 
     <div class="lv-top">
@@ -1003,9 +1036,10 @@ body.assist-open .assist-fab{opacity:0;pointer-events:none;transform:translateY(
           <g class="lv-node dev">
             <rect x="372" y="222" width="56" height="52" rx="13"/>
             <g stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
-              <path d="M389 240a9 9 0 0 0 0 13"/>
-              <path d="M394 244a13 13 0 0 1 0 18" opacity=".85"/>
-              <circle cx="386" cy="249" r="5" opacity=".9"/>
+              <path d="M389 249a11 11 0 0 1 22 0"/>
+              <rect x="385.5" y="247" width="5.5" height="10" rx="2.6"/>
+              <rect x="409" y="247" width="5.5" height="10" rx="2.6"/>
+              <path d="M412 258v2.4a4.6 4.6 0 0 1-4.6 4.6H403"/>
             </g>
             <text x="400" y="288" class="lv-label">值班调度</text>
           </g>
